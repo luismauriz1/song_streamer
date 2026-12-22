@@ -3,8 +3,8 @@
 
 use std::path::Path;
 
-use quick_xml::{Reader, XmlVersion};
 use quick_xml::events::Event;
+use quick_xml::{Reader, XmlVersion};
 
 use crate::{CoreError, Result};
 
@@ -12,30 +12,85 @@ use crate::{CoreError, Result};
 const BOOKS: &[(u8, &str, &[&str])] = &[
     (1, "1. Mose", &["1. Mose", "1Mo", "Genesis", "Gen", "Gn"]),
     (2, "2. Mose", &["2. Mose", "2Mo", "Exodus", "Ex"]),
-    (3, "3. Mose", &["3. Mose", "3Mo", "Levitikus", "Leviticus", "Lev"]),
-    (4, "4. Mose", &["4. Mose", "4Mo", "Numeri", "Numbers", "Num"]),
-    (5, "5. Mose", &["5. Mose", "5Mo", "Deuteronomium", "Deuteronomy", "Dtn", "Deut"]),
+    (
+        3,
+        "3. Mose",
+        &["3. Mose", "3Mo", "Levitikus", "Leviticus", "Lev"],
+    ),
+    (
+        4,
+        "4. Mose",
+        &["4. Mose", "4Mo", "Numeri", "Numbers", "Num"],
+    ),
+    (
+        5,
+        "5. Mose",
+        &[
+            "5. Mose",
+            "5Mo",
+            "Deuteronomium",
+            "Deuteronomy",
+            "Dtn",
+            "Deut",
+        ],
+    ),
     (6, "Josua", &["Josua", "Jos", "Joshua", "Josh"]),
     (7, "Richter", &["Richter", "Ri", "Judges", "Judg"]),
     (8, "Rut", &["Rut", "Ruth", "Rt"]),
     (9, "1. Samuel", &["1. Samuel", "1Sam", "1Sa"]),
     (10, "2. Samuel", &["2. Samuel", "2Sam", "2Sa"]),
-    (11, "1. Könige", &["1. Könige", "1Kön", "1Kö", "1Koenige", "1Kings", "1Kgs"]),
-    (12, "2. Könige", &["2. Könige", "2Kön", "2Kö", "2Koenige", "2Kings", "2Kgs"]),
-    (13, "1. Chronik", &["1. Chronik", "1Chr", "1Chronicles", "1Chron"]),
-    (14, "2. Chronik", &["2. Chronik", "2Chr", "2Chronicles", "2Chron"]),
+    (
+        11,
+        "1. Könige",
+        &["1. Könige", "1Kön", "1Kö", "1Koenige", "1Kings", "1Kgs"],
+    ),
+    (
+        12,
+        "2. Könige",
+        &["2. Könige", "2Kön", "2Kö", "2Koenige", "2Kings", "2Kgs"],
+    ),
+    (
+        13,
+        "1. Chronik",
+        &["1. Chronik", "1Chr", "1Chronicles", "1Chron"],
+    ),
+    (
+        14,
+        "2. Chronik",
+        &["2. Chronik", "2Chr", "2Chronicles", "2Chron"],
+    ),
     (15, "Esra", &["Esra", "Esr", "Ezra"]),
     (16, "Nehemia", &["Nehemia", "Neh", "Nehemiah"]),
     (17, "Ester", &["Ester", "Est", "Esther"]),
     (18, "Hiob", &["Hiob", "Hi", "Ijob", "Job"]),
     (19, "Psalm", &["Psalm", "Psalmen", "Ps", "Psalms", "Psa"]),
-    (20, "Sprüche", &["Sprüche", "Spr", "Sprichwörter", "Proverbs", "Prov"]),
-    (21, "Prediger", &["Prediger", "Pred", "Kohelet", "Koh", "Ecclesiastes", "Eccl"]),
-    (22, "Hohelied", &["Hohelied", "Hld", "Song of Songs", "Song of Solomon"]),
+    (
+        20,
+        "Sprüche",
+        &["Sprüche", "Spr", "Sprichwörter", "Proverbs", "Prov"],
+    ),
+    (
+        21,
+        "Prediger",
+        &["Prediger", "Pred", "Kohelet", "Koh", "Ecclesiastes", "Eccl"],
+    ),
+    (
+        22,
+        "Hohelied",
+        &["Hohelied", "Hld", "Song of Songs", "Song of Solomon"],
+    ),
     (23, "Jesaja", &["Jesaja", "Jes", "Isaiah", "Isa"]),
     (24, "Jeremia", &["Jeremia", "Jer", "Jeremiah"]),
-    (25, "Klagelieder", &["Klagelieder", "Klgl", "Lamentations", "Lam"]),
-    (26, "Hesekiel", &["Hesekiel", "Hes", "Ezechiel", "Ez", "Ezekiel", "Ezek"]),
+    (
+        25,
+        "Klagelieder",
+        &["Klagelieder", "Klgl", "Lamentations", "Lam"],
+    ),
+    (
+        26,
+        "Hesekiel",
+        &["Hesekiel", "Hes", "Ezechiel", "Ez", "Ezekiel", "Ezek"],
+    ),
     (27, "Daniel", &["Daniel", "Dan", "Dn"]),
     (28, "Hosea", &["Hosea", "Hos"]),
     (29, "Joel", &["Joel", "Joe"]),
@@ -45,37 +100,109 @@ const BOOKS: &[(u8, &str, &[&str])] = &[
     (33, "Micha", &["Micha", "Mi", "Mic", "Micah"]),
     (34, "Nahum", &["Nahum", "Nah"]),
     (35, "Habakuk", &["Habakuk", "Hab", "Habakkuk"]),
-    (36, "Zefanja", &["Zefanja", "Zef", "Zephanja", "Zeph", "Zephaniah"]),
+    (
+        36,
+        "Zefanja",
+        &["Zefanja", "Zef", "Zephanja", "Zeph", "Zephaniah"],
+    ),
     (37, "Haggai", &["Haggai", "Hag"]),
     (38, "Sacharja", &["Sacharja", "Sach", "Zechariah", "Zech"]),
     (39, "Maleachi", &["Maleachi", "Mal", "Malachi"]),
-    (40, "Matthäus", &["Matthäus", "Mt", "Matthew", "Matt", "Mat"]),
+    (
+        40,
+        "Matthäus",
+        &["Matthäus", "Mt", "Matthew", "Matt", "Mat"],
+    ),
     (41, "Markus", &["Markus", "Mk", "Mark", "Mar"]),
     (42, "Lukas", &["Lukas", "Lk", "Luke", "Luk"]),
     (43, "Johannes", &["Johannes", "Joh", "John", "Jn"]),
-    (44, "Apostelgeschichte", &["Apostelgeschichte", "Apg", "Acts", "Act"]),
+    (
+        44,
+        "Apostelgeschichte",
+        &["Apostelgeschichte", "Apg", "Acts", "Act"],
+    ),
     (45, "Römer", &["Römer", "Röm", "Roemer", "Romans", "Rom"]),
-    (46, "1. Korinther", &["1. Korinther", "1Kor", "1Ko", "1Corinthians", "1Cor"]),
-    (47, "2. Korinther", &["2. Korinther", "2Kor", "2Ko", "2Corinthians", "2Cor"]),
+    (
+        46,
+        "1. Korinther",
+        &["1. Korinther", "1Kor", "1Ko", "1Corinthians", "1Cor"],
+    ),
+    (
+        47,
+        "2. Korinther",
+        &["2. Korinther", "2Kor", "2Ko", "2Corinthians", "2Cor"],
+    ),
     (48, "Galater", &["Galater", "Gal", "Galatians"]),
     (49, "Epheser", &["Epheser", "Eph", "Ephesians"]),
-    (50, "Philipper", &["Philipper", "Phil", "Philippians", "Php"]),
+    (
+        50,
+        "Philipper",
+        &["Philipper", "Phil", "Philippians", "Php"],
+    ),
     (51, "Kolosser", &["Kolosser", "Kol", "Colossians", "Col"]),
-    (52, "1. Thessalonicher", &["1. Thessalonicher", "1Thess", "1Thes", "1Th", "1Thessalonians"]),
-    (53, "2. Thessalonicher", &["2. Thessalonicher", "2Thess", "2Thes", "2Th", "2Thessalonians"]),
-    (54, "1. Timotheus", &["1. Timotheus", "1Tim", "1Ti", "1Timothy"]),
-    (55, "2. Timotheus", &["2. Timotheus", "2Tim", "2Ti", "2Timothy"]),
+    (
+        52,
+        "1. Thessalonicher",
+        &[
+            "1. Thessalonicher",
+            "1Thess",
+            "1Thes",
+            "1Th",
+            "1Thessalonians",
+        ],
+    ),
+    (
+        53,
+        "2. Thessalonicher",
+        &[
+            "2. Thessalonicher",
+            "2Thess",
+            "2Thes",
+            "2Th",
+            "2Thessalonians",
+        ],
+    ),
+    (
+        54,
+        "1. Timotheus",
+        &["1. Timotheus", "1Tim", "1Ti", "1Timothy"],
+    ),
+    (
+        55,
+        "2. Timotheus",
+        &["2. Timotheus", "2Tim", "2Ti", "2Timothy"],
+    ),
     (56, "Titus", &["Titus", "Tit"]),
     (57, "Philemon", &["Philemon", "Phlm", "Phm", "Philem"]),
     (58, "Hebräer", &["Hebräer", "Hebr", "Heb", "Hebrews"]),
     (59, "Jakobus", &["Jakobus", "Jak", "James", "Jas"]),
-    (60, "1. Petrus", &["1. Petrus", "1Petr", "1Pt", "1Pet", "1Peter"]),
-    (61, "2. Petrus", &["2. Petrus", "2Petr", "2Pt", "2Pet", "2Peter"]),
+    (
+        60,
+        "1. Petrus",
+        &["1. Petrus", "1Petr", "1Pt", "1Pet", "1Peter"],
+    ),
+    (
+        61,
+        "2. Petrus",
+        &["2. Petrus", "2Petr", "2Pt", "2Pet", "2Peter"],
+    ),
     (62, "1. Johannes", &["1. Johannes", "1Joh", "1John", "1Jn"]),
     (63, "2. Johannes", &["2. Johannes", "2Joh", "2John", "2Jn"]),
     (64, "3. Johannes", &["3. Johannes", "3Joh", "3John", "3Jn"]),
     (65, "Judas", &["Judas", "Jud", "Jude"]),
-    (66, "Offenbarung", &["Offenbarung", "Offb", "Off", "Apokalypse", "Apk", "Revelation", "Rev"]),
+    (
+        66,
+        "Offenbarung",
+        &[
+            "Offenbarung",
+            "Offb",
+            "Off",
+            "Apokalypse",
+            "Apk",
+            "Revelation",
+            "Rev",
+        ],
+    ),
 ];
 
 fn normalize(name: &str) -> String {
@@ -165,7 +292,10 @@ pub fn parse_reference(input: &str) -> Result<Reference> {
         }
     }
     let book_str: String = chars[..split].iter().collect();
-    let nums: String = chars[split..].iter().filter(|c| !c.is_whitespace()).collect();
+    let nums: String = chars[split..]
+        .iter()
+        .filter(|c| !c.is_whitespace())
+        .collect();
     let book = book_number(&book_str).ok_or_else(err)?;
     if nums.is_empty() {
         return Err(err());
@@ -188,13 +318,23 @@ pub fn parse_reference(input: &str) -> Result<Reference> {
         Some(r) if r.contains(',') => parse_cv(r).ok_or_else(err)?,
         Some(r) => {
             let n: u32 = r.parse().map_err(|_| err())?;
-            if sv.is_some() { (sc, Some(n)) } else { (n, None) }
+            if sv.is_some() {
+                (sc, Some(n))
+            } else {
+                (n, None)
+            }
         }
     };
     if sc == 0 || ec < sc || (ec == sc && matches!((sv, ev), (Some(a), Some(b)) if b < a)) {
         return Err(err());
     }
-    Ok(Reference { book, start_chapter: sc, start_verse: sv, end_chapter: ec, end_verse: ev })
+    Ok(Reference {
+        book,
+        start_chapter: sc,
+        start_verse: sv,
+        end_chapter: ec,
+        end_verse: ev,
+    })
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -236,9 +376,9 @@ impl Bible {
 
     /// All verses covered by a reference.
     pub fn lookup(&self, r: &Reference) -> Result<Vec<Verse>> {
-        let book = self
-            .book(r.book)
-            .ok_or_else(|| CoreError::Reference(format!("{} fehlt in dieser Bibel", book_name(r.book))))?;
+        let book = self.book(r.book).ok_or_else(|| {
+            CoreError::Reference(format!("{} fehlt in dieser Bibel", book_name(r.book)))
+        })?;
         let start_v = r.start_verse.unwrap_or(1);
         let end_v = r.end_verse.unwrap_or(u32::MAX);
         let verses: Vec<Verse> = book
@@ -253,7 +393,10 @@ impl Bible {
             .cloned()
             .collect();
         if verses.is_empty() {
-            return Err(CoreError::Reference(format!("{} nicht gefunden", r.label())));
+            return Err(CoreError::Reference(format!(
+                "{} nicht gefunden",
+                r.label()
+            )));
         }
         Ok(verses)
     }
@@ -274,7 +417,11 @@ pub fn parse_zefania(xml: &str) -> Result<Bible> {
         e.attributes()
             .flatten()
             .find(|a| a.key.as_ref().eq_ignore_ascii_case(name))
-            .and_then(|a| a.normalized_value(XmlVersion::Implicit1_0).ok().map(|v| v.into_owned()))
+            .and_then(|a| {
+                a.normalized_value(XmlVersion::Implicit1_0)
+                    .ok()
+                    .map(|v| v.into_owned())
+            })
     };
 
     loop {
@@ -288,21 +435,35 @@ pub fn parse_zefania(xml: &str) -> Result<Bible> {
                     "XMLBIBLE" => xml_name = attr(&e, "biblename").unwrap_or_default(),
                     "TITLE" if bible.books.is_empty() => in_info_title = true,
                     "BIBLEBOOK" => {
-                        let number = attr(&e, "bnumber").and_then(|n| n.parse().ok()).unwrap_or(0);
+                        let number = attr(&e, "bnumber")
+                            .and_then(|n| n.parse().ok())
+                            .unwrap_or(0);
                         let name = attr(&e, "bname")
                             .filter(|s| !s.is_empty())
                             .unwrap_or_else(|| book_name(number).to_string());
-                        bible.books.push(Book { number, name, chapters: Vec::new() });
+                        bible.books.push(Book {
+                            number,
+                            name,
+                            chapters: Vec::new(),
+                        });
                     }
                     "CHAPTER" => {
-                        chapter = attr(&e, "cnumber").and_then(|n| n.parse().ok()).unwrap_or(0);
+                        chapter = attr(&e, "cnumber")
+                            .and_then(|n| n.parse().ok())
+                            .unwrap_or(0);
                         if let Some(book) = bible.books.last_mut() {
                             book.chapters.push((chapter, Vec::new()));
                         }
                     }
                     "VERS" => {
-                        let n = attr(&e, "vnumber").and_then(|n| n.parse().ok()).unwrap_or(0);
-                        verse = Some(Verse { chapter, verse: n, text: String::new() });
+                        let n = attr(&e, "vnumber")
+                            .and_then(|n| n.parse().ok())
+                            .unwrap_or(0);
+                        verse = Some(Verse {
+                            chapter,
+                            verse: n,
+                            text: String::new(),
+                        });
                     }
                     "NOTE" | "REMARK" | "XREF" => skip_depth += 1,
                     _ => {}
@@ -314,7 +475,9 @@ pub fn parse_zefania(xml: &str) -> Result<Bible> {
                     "VERS" => {
                         if let Some(mut v) = verse.take() {
                             v.text = tidy_text(&v.text);
-                            if let Some((_, vs)) = bible.books.last_mut().and_then(|b| b.chapters.last_mut()) {
+                            if let Some((_, vs)) =
+                                bible.books.last_mut().and_then(|b| b.chapters.last_mut())
+                            {
                                 vs.push(v);
                             }
                         }
@@ -324,7 +487,9 @@ pub fn parse_zefania(xml: &str) -> Result<Bible> {
                     _ => {}
                 }
             }
-            Event::Text(t) if in_info_title => info_title.push_str(&t.xml_content(XmlVersion::Implicit1_0)),
+            Event::Text(t) if in_info_title => {
+                info_title.push_str(&t.xml_content(XmlVersion::Implicit1_0))
+            }
             Event::Text(t) if skip_depth == 0 => {
                 if let Some(v) = verse.as_mut() {
                     v.text.push_str(&t.xml_content(XmlVersion::Implicit1_0));
@@ -332,7 +497,8 @@ pub fn parse_zefania(xml: &str) -> Result<Bible> {
             }
             Event::GeneralRef(r) if skip_depth == 0 => {
                 if let Some(v) = verse.as_mut() {
-                    v.text.push_str(&resolve_entity(&r.xml_content(XmlVersion::Implicit1_0)));
+                    v.text
+                        .push_str(&resolve_entity(&r.xml_content(XmlVersion::Implicit1_0)));
                 }
             }
             Event::Eof => break,
@@ -343,7 +509,11 @@ pub fn parse_zefania(xml: &str) -> Result<Bible> {
         return Err(CoreError::format("Zefania-XML", "keine Bücher gefunden"));
     }
     // <INFORMATION><title> is usually more accurate than the biblename attribute.
-    bible.name = if info_title.trim().is_empty() { xml_name } else { info_title.trim().to_string() };
+    bible.name = if info_title.trim().is_empty() {
+        xml_name
+    } else {
+        info_title.trim().to_string()
+    };
     Ok(bible)
 }
 
@@ -369,7 +539,9 @@ fn resolve_entity(name: &str) -> String {
             } else {
                 name.strip_prefix('#').and_then(|d| d.parse().ok())
             };
-            code.and_then(char::from_u32).map(String::from).unwrap_or_default()
+            code.and_then(char::from_u32)
+                .map(String::from)
+                .unwrap_or_default()
         }
     }
 }
@@ -400,7 +572,10 @@ pub fn split_into_slides(book: u8, verses: &[Verse], max_chars: usize) -> Vec<Bi
                 .map(|v| format!("{} {}", v.verse, v.text))
                 .collect::<Vec<_>>()
                 .join(" ");
-            slides.push(BibleSlide { label: r.label(), text });
+            slides.push(BibleSlide {
+                label: r.label(),
+                text,
+            });
         }
         current.clear();
     };
@@ -419,7 +594,9 @@ pub fn split_into_slides(book: u8, verses: &[Verse], max_chars: usize) -> Vec<Bi
 
 /// All `*.xml` files in a folder that parse as Zefania bibles, with their names.
 pub fn scan_bibles(dir: &Path) -> Vec<(std::path::PathBuf, String)> {
-    let Ok(read) = std::fs::read_dir(dir) else { return Vec::new() };
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
     let mut out: Vec<_> = read
         .flatten()
         .map(|e| e.path())
@@ -454,18 +631,30 @@ mod tests {
     #[test]
     fn parses_references() {
         let r = parse_reference("Joh 3,16").unwrap();
-        assert_eq!((r.book, r.start_chapter, r.start_verse, r.end_verse), (43, 3, Some(16), Some(16)));
+        assert_eq!(
+            (r.book, r.start_chapter, r.start_verse, r.end_verse),
+            (43, 3, Some(16), Some(16))
+        );
         let r = parse_reference("1. Kor 13,4-7").unwrap();
-        assert_eq!((r.book, r.start_chapter, r.start_verse, r.end_verse), (46, 13, Some(4), Some(7)));
+        assert_eq!(
+            (r.book, r.start_chapter, r.start_verse, r.end_verse),
+            (46, 13, Some(4), Some(7))
+        );
         let r = parse_reference("Ps 23").unwrap();
-        assert_eq!((r.book, r.start_chapter, r.start_verse, r.end_chapter), (19, 23, None, 23));
+        assert_eq!(
+            (r.book, r.start_chapter, r.start_verse, r.end_chapter),
+            (19, 23, None, 23)
+        );
         let r = parse_reference("Joh 3:16-4:2").unwrap();
         assert_eq!((r.end_chapter, r.end_verse), (4, Some(2)));
         let r = parse_reference("Mt 5-7").unwrap();
         assert_eq!((r.start_chapter, r.end_chapter), (5, 7));
         assert!(parse_reference("Joh").is_err());
         assert!(parse_reference("Joh 3,18-16").is_err());
-        assert_eq!(parse_reference("joh 3,16-18").unwrap().label(), "Johannes 3,16-18");
+        assert_eq!(
+            parse_reference("joh 3,16-18").unwrap().label(),
+            "Johannes 3,16-18"
+        );
     }
 
     const XML: &str = r#"<?xml version="1.0" encoding="utf-8"?>
@@ -485,7 +674,9 @@ mod tests {
         assert_eq!(bible.name, "Testbibel");
         let verses = bible.lookup(&parse_reference("Joh 3,16").unwrap()).unwrap();
         assert_eq!(verses[0].text, "Also hat Gott die Welt geliebt & so.");
-        let verses = bible.lookup(&parse_reference("Joh 3,17-4,1").unwrap()).unwrap();
+        let verses = bible
+            .lookup(&parse_reference("Joh 3,17-4,1").unwrap())
+            .unwrap();
         assert_eq!(verses.len(), 2);
         assert_eq!(verses[0].text, "Zweiter, Vers.");
         assert!(bible.lookup(&parse_reference("Joh 9").unwrap()).is_err());

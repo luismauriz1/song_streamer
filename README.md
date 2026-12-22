@@ -7,6 +7,16 @@ Vorhandene SongBeamer-Lieder (`.sng`) und -Abläufe (`.col`) lassen sich öffnen
 - Konzept: [docs/01_KONZEPT.md](docs/01_KONZEPT.md)
 - Technisches Design: [docs/02_DESIGN.md](docs/02_DESIGN.md)
 
+## Mac-App
+
+```sh
+packaging/macos/build_app.sh             # erzeugt target/macos/SongStreamer.zip
+packaging/macos/build_app.sh --install   # installiert zusätzlich nach /Applications
+```
+
+Die App ist nur ad hoc signiert, nicht von Apple beglaubigt. Wenn macOS beim ersten Öffnen einer
+heruntergeladenen Zip-Datei warnt: Rechtsklick auf die App → „Öffnen“.
+
 ## Bauen und starten
 
 ```sh
@@ -32,9 +42,35 @@ wählen. Bibeln: Zefania-XML-Dateien in `Bibles` legen.
 |---|---|
 | → ↓ Bild↓ Leertaste / ← ↑ Bild↑ | nächste / vorherige Folie |
 | Strg/⌘ + ↓ / ↑ | nächstes / vorheriges Element |
-| 1–9 · R · G | Strophe n · Refrain · Bridge |
+| 1–9, 0 | Folie 1–9, 0 = Folie 10 (wie SongBeamer) |
+| R · G | Refrain · Bridge (nächstes Vorkommen) |
 | B · T · L | Schwarz · Text aus · Logo |
+| U | Uhrzeit/Datum auf dem Beamer ein/aus |
 | Esc | alles normal, Einblendung aus |
+| F11 / Doppelklick | Vollbild des Fensters (Beamer oder Stage-Monitor) |
+
+### Uhr, PDF, PowerPoint und Kamera
+
+- **Uhr:** „◷ Uhr“ (Taste U) blendet Uhrzeit und Datum in einer Ecke des Beamerbilds ein. „+ Uhr“ fügt
+  eine bildschirmfüllende Uhr in den Ablauf ein, z. B. vor Gottesdienstbeginn. Position, Größe, Datum und
+  Sekunden stellst du unter Extras → Einstellungen → Uhr ein.
+- **PDF / PowerPoint:** „+ PDF / PowerPoint“ nimmt PDF, `.pptx`/`.ppt`/`.pps(x)`, Keynote (`.key`) und
+  Impress (`.odp`) auf. Jede Seite wird eine Folie. PDFs rendert SongStreamer selbst. Präsentationen werden
+  zuerst in PDF umgewandelt: mit LibreOffice, falls installiert, auf dem Mac sonst mit Keynote oder
+  PowerPoint, unter Windows mit PowerPoint. Die Seiten werden zwischengespeichert. Animationen und
+  Videos in Präsentationen werden nicht abgespielt.
+- **Kamera:** „+ Kamera“ bindet Webcams, Capture-Karten oder die **OBS Virtual Camera** ein (in OBS
+  „Virtuelle Kamera starten“). Das Live-Bild läuft nur, solange die Kamera live, als nächste Folie oder in
+  der Vorschau gebraucht wird. `cargo run -p songstreamer --example list_cameras` listet die gefundenen
+  Kameras.
+
+### Stage-Monitor
+
+**🎤 Stage-Monitor** öffnet einen Bühnenbildschirm für Band und Sprecher. Er zeigt die aktuelle Folie groß,
+daneben die nächste Folie, außerdem Uhrzeit, Liedtitel und einen Countdown (grün, ab der letzten Minute
+orange, bei Überziehung rot). Steht der Beamer auf Schwarz, Text aus oder Logo, zeigt der Stage-Monitor
+das als Warnung an. Rechts im Hauptfenster stellst du den Countdown ein und schickst Nachrichten an die
+Bühne („Noch 5 Minuten“). Die Gemeinde sieht davon nichts.
 
 ## Aufbau
 
@@ -57,14 +93,19 @@ Umgesetzt ist der MVP aus dem Konzept:
 - Einblendungen
 - Einstellungen
 
-Geplant für Phase 2: Stage-Monitor, Fernsteuerung per Browser/OSC, Video, PDF, CCLI-Bericht.
+Seit 0.1 außerdem: Stage-Monitor mit Uhr, Countdown und Bühnen-Nachrichten, Mac-App mit Symbol,
+Uhr/Datum für die Gemeinde, PDF und PowerPoint, Kameras (auch OBS Virtual Camera).
+
+Geplant: Fernsteuerung per Browser/OSC, Video-Dateien, CCLI-Bericht.
 
 ### Entwicklerhilfe
 
 `SONGSTREAMER_SCREENSHOT=<ordner> cargo run -p songstreamer` baut einen Demo-Ablauf auf, schaltet ihn live,
 speichert `main.png` und `output.png` und beendet sich. Damit lässt sich die Darstellung ohne
-Bildschirmaufnahme-Berechtigung prüfen. Optional sind `SONGSTREAMER_DEMO_ITEM`, `SONGSTREAMER_DEMO_SLIDE`
-und `SONGSTREAMER_DEMO_OVERLAY`.
+Bildschirmaufnahme-Berechtigung prüfen. Optional sind `SONGSTREAMER_DEMO_ITEM`, `SONGSTREAMER_DEMO_SLIDE`,
+`SONGSTREAMER_DEMO_OVERLAY`, `SONGSTREAMER_DEMO_STAGE=1` (zusätzlich `stage.png`),
+`SONGSTREAMER_DEMO_CLOCK=1`, `SONGSTREAMER_DEMO_DOC=<datei>`, `SONGSTREAMER_DEMO_SELECT` und
+`SONGSTREAMER_SHOT_DELAY` (Sekunden bis zum Screenshot, Standard 3).
 
 ## Lizenz
 

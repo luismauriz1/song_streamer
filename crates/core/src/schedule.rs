@@ -11,11 +11,39 @@ use crate::{CoreError, Result};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum ScheduleItem {
-    Song { path: PathBuf, title: String },
-    Bible { reference: String, bible: PathBuf },
-    Image { path: PathBuf, title: String },
-    Text { title: String, body: String },
-    Header { title: String },
+    Song {
+        path: PathBuf,
+        title: String,
+    },
+    Bible {
+        reference: String,
+        bible: PathBuf,
+    },
+    Image {
+        path: PathBuf,
+        title: String,
+    },
+    Text {
+        title: String,
+        body: String,
+    },
+    Header {
+        title: String,
+    },
+    /// Large clock and date, e.g. before the service starts.
+    Clock {
+        title: String,
+    },
+    /// PDF or presentation (PowerPoint, Keynote, Impress); every page is a slide.
+    Document {
+        path: PathBuf,
+        title: String,
+    },
+    /// Live video from a camera or virtual camera (e.g. OBS Virtual Camera).
+    Camera {
+        device: String,
+        title: String,
+    },
 }
 
 impl ScheduleItem {
@@ -24,7 +52,10 @@ impl ScheduleItem {
             ScheduleItem::Song { title, .. }
             | ScheduleItem::Image { title, .. }
             | ScheduleItem::Text { title, .. }
-            | ScheduleItem::Header { title } => title.clone(),
+            | ScheduleItem::Header { title }
+            | ScheduleItem::Clock { title }
+            | ScheduleItem::Document { title, .. }
+            | ScheduleItem::Camera { title, .. } => title.clone(),
             ScheduleItem::Bible { reference, .. } => reference.clone(),
         }
     }
@@ -36,6 +67,9 @@ impl ScheduleItem {
             ScheduleItem::Image { .. } => "▣",
             ScheduleItem::Text { .. } => "¶",
             ScheduleItem::Header { .. } => "—",
+            ScheduleItem::Clock { .. } => "◷",
+            ScheduleItem::Document { .. } => "▤",
+            ScheduleItem::Camera { .. } => "◉",
         }
     }
 
@@ -82,7 +116,10 @@ pub fn is_image_path(path: &Path) -> bool {
 /// Import a SongBeamer `.col` schedule. Songs are matched by file name in the library;
 /// unknown entries become headers so nothing is silently lost.
 pub fn import_col(text: &str, library: &Library) -> Schedule {
-    let mut schedule = Schedule { version: 1, items: Vec::new() };
+    let mut schedule = Schedule {
+        version: 1,
+        items: Vec::new(),
+    };
     for item in parse_col_items(text) {
         let caption = item.caption.unwrap_or_default();
         let entry = match item.file_name {
@@ -95,10 +132,17 @@ pub fn import_col(text: &str, library: &Library) -> Schedule {
                     match library.find_by_file_name(&name) {
                         Some(song) => ScheduleItem::Song {
                             path: song.path.clone().unwrap_or_default(),
-                            title: if caption.is_empty() { song.title() } else { caption },
+                            title: if caption.is_empty() {
+                                song.title()
+                            } else {
+                                caption
+                            },
                         },
                         None => ScheduleItem::Header {
-                            title: format!("{} (Lied fehlt: {name})", if caption.is_empty() { &name } else { &caption }),
+                            title: format!(
+                                "{} (Lied fehlt: {name})",
+                                if caption.is_empty() { &name } else { &caption }
+                            ),
                         },
                     }
                 } else if is_image_path(&path) {
@@ -108,7 +152,9 @@ pub fn import_col(text: &str, library: &Library) -> Schedule {
                         path: full,
                     }
                 } else {
-                    ScheduleItem::Header { title: if caption.is_empty() { name } else { caption } }
+                    ScheduleItem::Header {
+                        title: if caption.is_empty() { name } else { caption },
+                    }
                 }
             }
             None => ScheduleItem::Header { title: caption },
@@ -234,9 +280,16 @@ mod tests {
         lib.upsert(song);
         let s = import_col(COL, &lib);
         assert_eq!(s.items.len(), 4);
-        assert_eq!(s.items[0], ScheduleItem::Header { title: "Begrüßung".into() });
+        assert_eq!(
+            s.items[0],
+            ScheduleItem::Header {
+                title: "Begrüßung".into()
+            }
+        );
         assert!(matches!(&s.items[1], ScheduleItem::Song { title, .. } if title == "Mein Lied"));
-        assert!(matches!(&s.items[2], ScheduleItem::Header { title } if title.starts_with("Sehr langer Titel")));
+        assert!(
+            matches!(&s.items[2], ScheduleItem::Header { title } if title.starts_with("Sehr langer Titel"))
+        );
         assert!(matches!(&s.items[3], ScheduleItem::Image { title, .. } if title == "Logo.png"));
     }
 
@@ -245,8 +298,13 @@ mod tests {
         let s = Schedule {
             version: 1,
             items: vec![
-                ScheduleItem::Header { title: "Anfang".into() },
-                ScheduleItem::Text { title: "Info".into(), body: "a\n\nb".into() },
+                ScheduleItem::Header {
+                    title: "Anfang".into(),
+                },
+                ScheduleItem::Text {
+                    title: "Info".into(),
+                    body: "a\n\nb".into(),
+                },
             ],
         };
         let json = serde_json::to_string(&s).unwrap();

@@ -22,7 +22,10 @@ pub struct Library {
 
 impl Library {
     pub fn scan(root: &Path) -> Library {
-        let mut lib = Library { root: root.to_path_buf(), ..Default::default() };
+        let mut lib = Library {
+            root: root.to_path_buf(),
+            ..Default::default()
+        };
         let mut files = Vec::new();
         collect_files(root, &mut files);
         for path in files {
@@ -36,7 +39,8 @@ impl Library {
     }
 
     fn sort(&mut self) {
-        self.entries.sort_by(|a, b| a.title_lower.cmp(&b.title_lower));
+        self.entries
+            .sort_by(|a, b| a.title_lower.cmp(&b.title_lower));
     }
 
     fn insert(&mut self, song: Song) {
@@ -99,7 +103,9 @@ impl Library {
 }
 
 fn collect_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(read) = std::fs::read_dir(dir) else { return };
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return;
+    };
     for entry in read.flatten() {
         let path = entry.path();
         if is_hidden(&path) {
@@ -118,17 +124,28 @@ fn collect_files(dir: &Path, out: &mut Vec<PathBuf>) {
 
 /// Hidden files and macOS "._" resource-fork files (on FAT/exFAT drives) are skipped.
 pub fn is_hidden(path: &Path) -> bool {
-    path.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'))
+    path.file_name()
+        .is_some_and(|n| n.to_string_lossy().starts_with('.'))
 }
 
 /// A file name that is safe on all platforms, derived from a song title.
 pub fn file_name_for_title(title: &str) -> String {
     let cleaned: String = title
         .chars()
-        .map(|c| if "\\/:*?\"<>|".contains(c) || c.is_control() { '_' } else { c })
+        .map(|c| {
+            if "\\/:*?\"<>|".contains(c) || c.is_control() {
+                '_'
+            } else {
+                c
+            }
+        })
         .collect();
     let cleaned = cleaned.trim().trim_matches('.');
-    if cleaned.is_empty() { "Neues Lied.sng".into() } else { format!("{cleaned}.sng") }
+    if cleaned.is_empty() {
+        "Neues Lied.sng".into()
+    } else {
+        format!("{cleaned}.sng")
+    }
 }
 
 #[cfg(test)]

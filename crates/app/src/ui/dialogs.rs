@@ -7,7 +7,7 @@ use egui::{Color32, ComboBox, Grid, RichText, ScrollArea, TextEdit};
 use songstreamer_core::bible;
 use songstreamer_core::library::file_name_for_title;
 use songstreamer_core::schedule::ScheduleItem;
-use songstreamer_core::settings::{HAlign, VAlign};
+use songstreamer_core::settings::{Corner, HAlign, VAlign};
 use songstreamer_core::sng;
 use songstreamer_core::song::{SngEncoding, Song};
 
@@ -37,7 +37,10 @@ pub struct SongEditor {
 
 impl SongEditor {
     pub fn new_song() -> Self {
-        let mut song = Song { encoding: SngEncoding::Utf8Bom, ..Default::default() };
+        let mut song = Song {
+            encoding: SngEncoding::Utf8Bom,
+            ..Default::default()
+        };
         song.set_header("LangCount", "1");
         song.set_header("Title", "");
         let mut e = Self::from_song(song);
@@ -78,7 +81,11 @@ impl SongEditor {
     fn show(&mut self, ctx: &egui::Context) -> Action {
         let mut action = Action::None;
         let mut open = true;
-        let heading = if self.original.path.is_some() { "Lied bearbeiten" } else { "Neues Lied" };
+        let heading = if self.original.path.is_some() {
+            "Lied bearbeiten"
+        } else {
+            "Neues Lied"
+        };
         egui::Window::new(heading)
             .open(&mut open)
             .default_size([720.0, 640.0])
@@ -186,7 +193,11 @@ pub struct BibleDialog {
 
 impl BibleDialog {
     pub fn new(bible: Option<PathBuf>) -> Self {
-        BibleDialog { bible, reference: String::new(), edit_index: None }
+        BibleDialog {
+            bible,
+            reference: String::new(),
+            edit_index: None,
+        }
     }
 }
 
@@ -201,32 +212,55 @@ pub struct TextDialog {
 
 impl TextDialog {
     pub fn new(header_only: bool) -> Self {
-        TextDialog { header_only, title: String::new(), body: String::new(), edit_index: None }
+        TextDialog {
+            header_only,
+            title: String::new(),
+            body: String::new(),
+            edit_index: None,
+        }
     }
 
     fn show(&mut self, ctx: &egui::Context) -> Action {
         let mut action = Action::None;
         let mut open = true;
-        let heading = if self.header_only { "Überschrift" } else { "Textfolien" };
-        egui::Window::new(heading).open(&mut open).collapsible(false).default_width(480.0).show(ctx, |ui| {
-            ui.label("Titel");
-            let r = ui.add(TextEdit::singleline(&mut self.title).desired_width(f32::INFINITY));
-            if self.title.is_empty() && self.body.is_empty() {
-                r.request_focus();
-            }
-            if !self.header_only {
-                ui.label("Text (Leerzeile = neue Folie)");
-                ui.add(TextEdit::multiline(&mut self.body).desired_rows(10).desired_width(f32::INFINITY));
-            }
-            ui.horizontal(|ui| {
-                if ui.add_enabled(!self.title.trim().is_empty(), egui::Button::new("Übernehmen")).clicked() {
-                    action = Action::Ok;
+        let heading = if self.header_only {
+            "Überschrift"
+        } else {
+            "Textfolien"
+        };
+        egui::Window::new(heading)
+            .open(&mut open)
+            .collapsible(false)
+            .default_width(480.0)
+            .show(ctx, |ui| {
+                ui.label("Titel");
+                let r = ui.add(TextEdit::singleline(&mut self.title).desired_width(f32::INFINITY));
+                if self.title.is_empty() && self.body.is_empty() {
+                    r.request_focus();
                 }
-                if ui.button("Abbrechen").clicked() {
-                    action = Action::Cancel;
+                if !self.header_only {
+                    ui.label("Text (Leerzeile = neue Folie)");
+                    ui.add(
+                        TextEdit::multiline(&mut self.body)
+                            .desired_rows(10)
+                            .desired_width(f32::INFINITY),
+                    );
                 }
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_enabled(
+                            !self.title.trim().is_empty(),
+                            egui::Button::new("Übernehmen"),
+                        )
+                        .clicked()
+                    {
+                        action = Action::Ok;
+                    }
+                    if ui.button("Abbrechen").clicked() {
+                        action = Action::Cancel;
+                    }
+                });
             });
-        });
         if !open {
             action = Action::Cancel;
         }
@@ -238,7 +272,34 @@ impl TextDialog {
         if self.header_only {
             ScheduleItem::Header { title }
         } else {
-            ScheduleItem::Text { title, body: self.body.clone() }
+            ScheduleItem::Text {
+                title,
+                body: self.body.clone(),
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ camera
+
+pub struct CameraDialog {
+    pub device: Option<String>,
+    pub edit_index: Option<usize>,
+}
+
+impl CameraDialog {
+    pub fn new(cameras: &mut crate::camera::CameraManager) -> Self {
+        cameras.refresh_devices();
+        // Preselect OBS Virtual Camera if present, otherwise the first device.
+        let device = cameras
+            .devices
+            .iter()
+            .find(|d| d.to_lowercase().contains("obs"))
+            .or(cameras.devices.first())
+            .cloned();
+        CameraDialog {
+            device,
+            edit_index: None,
         }
     }
 }
@@ -285,6 +346,12 @@ impl SongStreamerApp {
                 Action::Cancel => {}
                 Action::None => self.bible_dialog = Some(d),
             }
+        }
+
+        if let Some(mut d) = self.camera_dialog.take()
+            && !self.camera_window(ctx, &mut d)
+        {
+            self.camera_dialog = Some(d);
         }
 
         if self.settings_open {
@@ -335,7 +402,9 @@ impl SongStreamerApp {
                 let mut path = dir.join(file_name_for_title(&editor.title));
                 let mut n = 2;
                 while path.exists() {
-                    let stem = file_name_for_title(&editor.title).trim_end_matches(".sng").to_string();
+                    let stem = file_name_for_title(&editor.title)
+                        .trim_end_matches(".sng")
+                        .to_string();
                     path = dir.join(format!("{stem} ({n}).sng"));
                     n += 1;
                 }
@@ -460,150 +529,269 @@ impl SongStreamerApp {
         action
     }
 
-    fn settings_window(&mut self, ctx: &egui::Context) {
+    /// Returns true when the dialog is finished.
+    fn camera_window(&mut self, ctx: &egui::Context, d: &mut CameraDialog) -> bool {
+        let mut done = false;
         let mut open = true;
-        let before = self.settings.clone();
-        egui::Window::new("Einstellungen").open(&mut open).collapsible(false).default_width(460.0).show(ctx, |ui| {
-            let t = &mut self.settings.theme;
-            ui.heading("Darstellung");
-            Grid::new("theme_grid").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
-                ui.label("Hintergrundfarbe");
-                ui.color_edit_button_srgb(&mut t.background_color);
-                ui.end_row();
-                ui.label("Hintergrundbild");
-                ui.horizontal(|ui| {
-                    let name = t
-                        .background_image
-                        .as_ref()
-                        .and_then(|p| p.file_name())
-                        .map_or("keins".into(), |n| n.to_string_lossy().into_owned());
-                    ui.label(name);
-                    if ui.button("Wählen…").clicked()
-                        && let Some(p) = rfd::FileDialog::new()
-                            .add_filter("Bilder", &["jpg", "jpeg", "png", "bmp", "gif", "webp"])
-                            .set_directory(self.settings.data_dir.join("Backgrounds"))
-                            .pick_file()
-                    {
-                        t.background_image = Some(p);
-                    }
-                    if t.background_image.is_some() && ui.button("✖").clicked() {
-                        t.background_image = None;
-                    }
-                });
-                ui.end_row();
-                ui.label("Textfarbe");
-                ui.color_edit_button_srgb(&mut t.text_color);
-                ui.end_row();
-                ui.label("Übersetzung");
-                ui.color_edit_button_srgb(&mut t.translation_color);
-                ui.end_row();
-                ui.label("Schriftgröße");
-                ui.add(egui::Slider::new(&mut t.font_size, 30.0..=140.0).suffix(" px @1080p"));
-                ui.end_row();
-                ui.label("Größe Übersetzung");
-                ui.add(egui::Slider::new(&mut t.translation_scale, 0.4..=1.0));
-                ui.end_row();
-                ui.label("Rand");
-                ui.add(egui::Slider::new(&mut t.margin, 0.0..=0.2));
-                ui.end_row();
-                ui.label("Ausrichtung");
-                ui.horizontal(|ui| {
-                    ui.selectable_value(&mut t.h_align, HAlign::Left, "links");
-                    ui.selectable_value(&mut t.h_align, HAlign::Center, "zentriert");
-                    ui.separator();
-                    ui.selectable_value(&mut t.v_align, VAlign::Top, "oben");
-                    ui.selectable_value(&mut t.v_align, VAlign::Center, "mitte");
-                    ui.selectable_value(&mut t.v_align, VAlign::Bottom, "unten");
-                });
-                ui.end_row();
-                ui.label("Lesbarkeit");
-                ui.horizontal(|ui| {
-                    ui.checkbox(&mut t.outline, "Kontur");
-                    ui.color_edit_button_srgb(&mut t.outline_color);
-                    ui.checkbox(&mut t.shadow, "Schatten");
-                });
-                ui.end_row();
-                ui.label("Copyright-Zeile");
-                ui.checkbox(&mut t.show_footer, "auf erster Folie anzeigen");
-                ui.end_row();
-                ui.label("Überblendung");
-                ui.add(egui::Slider::new(&mut t.transition_ms, 0..=1000).suffix(" ms"));
-                ui.end_row();
-                ui.label("Logo-Text");
-                ui.text_edit_singleline(&mut t.logo_text);
-                ui.end_row();
-                ui.label("Logo-Bild");
-                ui.horizontal(|ui| {
-                    let name = t
-                        .logo_image
-                        .as_ref()
-                        .and_then(|p| p.file_name())
-                        .map_or("keins".into(), |n| n.to_string_lossy().into_owned());
-                    ui.label(name);
-                    if ui.button("Wählen…").clicked()
-                        && let Some(p) = rfd::FileDialog::new()
-                            .add_filter("Bilder", &["jpg", "jpeg", "png", "bmp", "gif", "webp"])
-                            .pick_file()
-                    {
-                        t.logo_image = Some(p);
-                    }
-                    if t.logo_image.is_some() && ui.button("✖").clicked() {
-                        t.logo_image = None;
-                    }
-                });
-                ui.end_row();
-            });
-
-            ui.separator();
-            ui.heading("Verhalten");
-            ui.checkbox(&mut self.settings.show_translation, "Übersetzung zweisprachiger Lieder anzeigen");
-            ui.horizontal(|ui| {
-                ui.label("Haupttext zweisprachiger Lieder:");
-                ui.selectable_value(&mut self.settings.main_language, 1, "Sprache 1");
-                ui.selectable_value(&mut self.settings.main_language, 2, "Sprache 2");
-            });
-            ui.checkbox(&mut self.settings.auto_advance_item, "Am Ende eines Elements automatisch zum nächsten");
-            ui.horizontal(|ui| {
-                ui.label("Bibel: max. Zeichen pro Folie");
-                ui.add(egui::DragValue::new(&mut self.settings.bible_slide_chars).range(80..=1200));
-            });
-
-            ui.separator();
-            ui.heading("Dateien");
-            ui.horizontal(|ui| {
-                ui.label("Datenordner:");
-                ui.monospace(self.settings.data_dir.display().to_string());
-            });
-            if ui.button("Datenordner ändern…").clicked()
-                && let Some(dir) = rfd::FileDialog::new().set_directory(&self.settings.data_dir).pick_folder()
-            {
-                self.settings.data_dir = dir;
-                if let Some(msg) = crate::assets::ensure_data_dirs(&self.settings) {
-                    self.status = msg;
-                }
-                self.rescan();
+        egui::Window::new("Kamera einbinden").open(&mut open).collapsible(false).default_width(520.0).show(ctx, |ui| {
+            ui.label("Webcams, Capture-Karten und virtuelle Kameras wie die OBS Virtual Camera.");
+            if let Some(e) = &self.cameras.devices_error {
+                ui.colored_label(Color32::LIGHT_RED, e);
             }
             ui.horizontal(|ui| {
-                ui.label("Schriftart (TTF/OTF):");
-                let name = self
-                    .settings
-                    .custom_font
-                    .as_ref()
-                    .and_then(|p| p.file_name())
-                    .map_or("Standard".into(), |n| n.to_string_lossy().into_owned());
-                ui.label(name);
-                if ui.button("Wählen…").clicked()
-                    && let Some(p) = rfd::FileDialog::new().add_filter("Schrift", &["ttf", "otf"]).pick_file()
-                {
-                    self.settings.custom_font = Some(p);
-                    self.status = "Neue Schriftart wird nach einem Neustart verwendet.".into();
+                ui.label("Gerät");
+                let current = d.device.clone().unwrap_or_else(|| "keine Kamera gefunden".into());
+                ComboBox::from_id_salt("camera_device").selected_text(current).width(300.0).show_ui(ui, |ui| {
+                    for dev in &self.cameras.devices {
+                        ui.selectable_value(&mut d.device, Some(dev.clone()), dev);
+                    }
+                });
+                if ui.button("⟳").on_hover_text("Geräteliste neu einlesen").clicked() {
+                    self.cameras.refresh_devices();
                 }
-                if self.settings.custom_font.is_some() && ui.button("✖").clicked() {
-                    self.settings.custom_font = None;
-                    self.status = "Standardschrift wird nach einem Neustart verwendet.".into();
+            });
+            // Live preview of the chosen device.
+            let w = ui.available_width();
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(w, w * 9.0 / 16.0), egui::Sense::hover());
+            ui.painter().rect_filled(rect, 4.0, Color32::BLACK);
+            if let Some(dev) = &d.device {
+                match (self.cameras.textures.get(dev), self.cameras.error(dev)) {
+                    (_, Some(e)) => {
+                        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, e, egui::FontId::proportional(14.0), Color32::LIGHT_RED);
+                    }
+                    (Some(tex), None) => crate::render::paint_texture(ui.painter(), rect, tex, false),
+                    (None, None) => {
+                        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "Kamera startet …", egui::FontId::proportional(14.0), Color32::GRAY);
+                    }
+                }
+            }
+            if self.cameras.devices.is_empty() {
+                ui.weak("Keine Kamera gefunden. Für OBS: in OBS „Virtuelle Kamera starten“, dann ⟳ drücken. \
+                         macOS fragt beim ersten Mal nach der Kamera-Erlaubnis.");
+            }
+            ui.horizontal(|ui| {
+                let label = if d.edit_index.is_some() { "Übernehmen" } else { "Zum Ablauf hinzufügen" };
+                if ui.add_enabled(d.device.is_some(), egui::Button::new(label)).clicked()
+                    && let Some(device) = d.device.clone()
+                {
+                    let item = ScheduleItem::Camera { title: device.clone(), device };
+                    match d.edit_index.filter(|i| *i < self.schedule.items.len()) {
+                        Some(i) => {
+                            self.schedule.items[i] = item;
+                            self.schedule_dirty = true;
+                            self.rebuild_slides();
+                        }
+                        None => self.add_item(item),
+                    }
+                    done = true;
+                }
+                if ui.button("Abbrechen").clicked() {
+                    done = true;
                 }
             });
         });
+        done || !open
+    }
+
+    fn settings_window(&mut self, ctx: &egui::Context) {
+        let mut open = true;
+        let before = self.settings.clone();
+        egui::Window::new("Einstellungen")
+            .open(&mut open)
+            .vscroll(true)
+            .max_height(ctx.content_rect().height() * 0.85)
+            .collapsible(false)
+            .default_width(460.0)
+            .show(ctx, |ui| {
+                let t = &mut self.settings.theme;
+                ui.heading("Darstellung");
+                Grid::new("theme_grid")
+                    .num_columns(2)
+                    .spacing([12.0, 8.0])
+                    .show(ui, |ui| {
+                        ui.label("Hintergrundfarbe");
+                        ui.color_edit_button_srgb(&mut t.background_color);
+                        ui.end_row();
+                        ui.label("Hintergrundbild");
+                        ui.horizontal(|ui| {
+                            let name = t
+                                .background_image
+                                .as_ref()
+                                .and_then(|p| p.file_name())
+                                .map_or("keins".into(), |n| n.to_string_lossy().into_owned());
+                            ui.label(name);
+                            if ui.button("Wählen…").clicked()
+                                && let Some(p) = rfd::FileDialog::new()
+                                    .add_filter(
+                                        "Bilder",
+                                        &["jpg", "jpeg", "png", "bmp", "gif", "webp"],
+                                    )
+                                    .set_directory(self.settings.data_dir.join("Backgrounds"))
+                                    .pick_file()
+                            {
+                                t.background_image = Some(p);
+                            }
+                            if t.background_image.is_some() && ui.button("✖").clicked() {
+                                t.background_image = None;
+                            }
+                        });
+                        ui.end_row();
+                        ui.label("Textfarbe");
+                        ui.color_edit_button_srgb(&mut t.text_color);
+                        ui.end_row();
+                        ui.label("Übersetzung");
+                        ui.color_edit_button_srgb(&mut t.translation_color);
+                        ui.end_row();
+                        ui.label("Schriftgröße");
+                        ui.add(
+                            egui::Slider::new(&mut t.font_size, 30.0..=140.0).suffix(" px @1080p"),
+                        );
+                        ui.end_row();
+                        ui.label("Größe Übersetzung");
+                        ui.add(egui::Slider::new(&mut t.translation_scale, 0.4..=1.0));
+                        ui.end_row();
+                        ui.label("Rand");
+                        ui.add(egui::Slider::new(&mut t.margin, 0.0..=0.2));
+                        ui.end_row();
+                        ui.label("Ausrichtung");
+                        ui.horizontal(|ui| {
+                            ui.selectable_value(&mut t.h_align, HAlign::Left, "links");
+                            ui.selectable_value(&mut t.h_align, HAlign::Center, "zentriert");
+                            ui.separator();
+                            ui.selectable_value(&mut t.v_align, VAlign::Top, "oben");
+                            ui.selectable_value(&mut t.v_align, VAlign::Center, "mitte");
+                            ui.selectable_value(&mut t.v_align, VAlign::Bottom, "unten");
+                        });
+                        ui.end_row();
+                        ui.label("Lesbarkeit");
+                        ui.horizontal(|ui| {
+                            ui.checkbox(&mut t.outline, "Kontur");
+                            ui.color_edit_button_srgb(&mut t.outline_color);
+                            ui.checkbox(&mut t.shadow, "Schatten");
+                        });
+                        ui.end_row();
+                        ui.label("Copyright-Zeile");
+                        ui.checkbox(&mut t.show_footer, "auf erster Folie anzeigen");
+                        ui.end_row();
+                        ui.label("Überblendung");
+                        ui.add(egui::Slider::new(&mut t.transition_ms, 0..=1000).suffix(" ms"));
+                        ui.end_row();
+                        ui.label("Logo-Text");
+                        ui.text_edit_singleline(&mut t.logo_text);
+                        ui.end_row();
+                        ui.label("Logo-Bild");
+                        ui.horizontal(|ui| {
+                            let name = t
+                                .logo_image
+                                .as_ref()
+                                .and_then(|p| p.file_name())
+                                .map_or("keins".into(), |n| n.to_string_lossy().into_owned());
+                            ui.label(name);
+                            if ui.button("Wählen…").clicked()
+                                && let Some(p) = rfd::FileDialog::new()
+                                    .add_filter(
+                                        "Bilder",
+                                        &["jpg", "jpeg", "png", "bmp", "gif", "webp"],
+                                    )
+                                    .pick_file()
+                            {
+                                t.logo_image = Some(p);
+                            }
+                            if t.logo_image.is_some() && ui.button("✖").clicked() {
+                                t.logo_image = None;
+                            }
+                        });
+                        ui.end_row();
+                    });
+
+                ui.separator();
+                ui.heading("Uhr");
+                {
+                    let t = &mut self.settings.theme;
+                    Grid::new("clock_grid").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
+                        ui.label("Position");
+                        ui.horizontal(|ui| {
+                            ui.selectable_value(&mut t.clock_corner, Corner::TopLeft, "oben links");
+                            ui.selectable_value(&mut t.clock_corner, Corner::TopRight, "oben rechts");
+                            ui.selectable_value(&mut t.clock_corner, Corner::BottomLeft, "unten links");
+                            ui.selectable_value(&mut t.clock_corner, Corner::BottomRight, "unten rechts");
+                        });
+                        ui.end_row();
+                        ui.label("Größe");
+                        ui.add(egui::Slider::new(&mut t.clock_size, 20.0..=120.0).suffix(" px @1080p"));
+                        ui.end_row();
+                        ui.label("Anzeigen");
+                        ui.horizontal(|ui| {
+                            ui.checkbox(&mut t.clock_show_date, "Datum");
+                            ui.checkbox(&mut t.clock_seconds, "Sekunden");
+                        });
+                        ui.end_row();
+                    });
+                    ui.weak("Einblenden mit „◷ Uhr“ oben oder Taste U. Das Element „+ Uhr“ zeigt sie bildschirmfüllend.");
+                }
+
+                ui.separator();
+                ui.heading("Verhalten");
+                ui.checkbox(
+                    &mut self.settings.show_translation,
+                    "Übersetzung zweisprachiger Lieder anzeigen",
+                );
+                ui.horizontal(|ui| {
+                    ui.label("Haupttext zweisprachiger Lieder:");
+                    ui.selectable_value(&mut self.settings.main_language, 1, "Sprache 1");
+                    ui.selectable_value(&mut self.settings.main_language, 2, "Sprache 2");
+                });
+                ui.checkbox(
+                    &mut self.settings.auto_advance_item,
+                    "Am Ende eines Elements automatisch zum nächsten",
+                );
+                ui.horizontal(|ui| {
+                    ui.label("Bibel: max. Zeichen pro Folie");
+                    ui.add(
+                        egui::DragValue::new(&mut self.settings.bible_slide_chars).range(80..=1200),
+                    );
+                });
+
+                ui.separator();
+                ui.heading("Dateien");
+                ui.horizontal(|ui| {
+                    ui.label("Datenordner:");
+                    ui.monospace(self.settings.data_dir.display().to_string());
+                });
+                if ui.button("Datenordner ändern…").clicked()
+                    && let Some(dir) = rfd::FileDialog::new()
+                        .set_directory(&self.settings.data_dir)
+                        .pick_folder()
+                {
+                    self.settings.data_dir = dir;
+                    if let Some(msg) = crate::assets::ensure_data_dirs(&self.settings) {
+                        self.status = msg;
+                    }
+                    self.rescan();
+                }
+                ui.horizontal(|ui| {
+                    ui.label("Schriftart (TTF/OTF):");
+                    let name = self
+                        .settings
+                        .custom_font
+                        .as_ref()
+                        .and_then(|p| p.file_name())
+                        .map_or("Standard".into(), |n| n.to_string_lossy().into_owned());
+                    ui.label(name);
+                    if ui.button("Wählen…").clicked()
+                        && let Some(p) = rfd::FileDialog::new()
+                            .add_filter("Schrift", &["ttf", "otf"])
+                            .pick_file()
+                    {
+                        self.settings.custom_font = Some(p);
+                        self.status = "Neue Schriftart wird nach einem Neustart verwendet.".into();
+                    }
+                    if self.settings.custom_font.is_some() && ui.button("✖").clicked() {
+                        self.settings.custom_font = None;
+                        self.status = "Standardschrift wird nach einem Neustart verwendet.".into();
+                    }
+                });
+            });
         if self.settings != before {
             if self.settings.show_translation != before.show_translation
                 || self.settings.main_language != before.main_language
@@ -625,26 +813,41 @@ impl SongStreamerApp {
 }
 
 fn help_window(ctx: &egui::Context, open: &mut bool) {
-    egui::Window::new("Tastenkürzel").open(open).collapsible(false).resizable(false).show(ctx, |ui| {
-        Grid::new("keys").num_columns(2).striped(true).spacing([20.0, 4.0]).show(ui, |ui| {
-            for (k, v) in [
-                ("→  ↓  Bild↓  Leertaste", "nächste Folie (am Ende: nächstes Element)"),
-                ("←  ↑  Bild↑", "vorherige Folie"),
-                ("Pos1 / Ende", "erste / letzte Folie des Elements"),
-                ("Strg/⌘ + ↓ / ↑", "nächstes / vorheriges Element"),
-                ("1 – 9", "Strophe 1–9 des aktuellen Liedes"),
-                ("R oder C", "Refrain / Chorus (nächstes Vorkommen)"),
-                ("G", "Bridge"),
-                ("B", "Schwarz an/aus"),
-                ("T", "Text aus (nur Hintergrund) an/aus"),
-                ("L", "Logo an/aus"),
-                ("Esc", "alles normal, Einblendung aus"),
-                ("F11 / Doppelklick", "Vollbild des Ausgabefensters"),
-            ] {
-                ui.monospace(k);
-                ui.label(v);
-                ui.end_row();
-            }
+    egui::Window::new("Tastenkürzel")
+        .open(open)
+        .collapsible(false)
+        .resizable(false)
+        .show(ctx, |ui| {
+            Grid::new("keys")
+                .num_columns(2)
+                .striped(true)
+                .spacing([20.0, 4.0])
+                .show(ui, |ui| {
+                    for (k, v) in [
+                        (
+                            "→  ↓  Bild↓  Leertaste",
+                            "nächste Folie (am Ende: nächstes Element)",
+                        ),
+                        ("←  ↑  Bild↑", "vorherige Folie"),
+                        ("Pos1 / Ende", "erste / letzte Folie des Elements"),
+                        ("Strg/⌘ + ↓ / ↑", "nächstes / vorheriges Element"),
+                        ("1 – 9, 0", "Folie 1–9, 0 = Folie 10"),
+                        ("R oder C", "Refrain / Chorus (nächstes Vorkommen)"),
+                        ("G", "Bridge"),
+                        ("B", "Schwarz an/aus"),
+                        ("T", "Text aus (nur Hintergrund) an/aus"),
+                        ("L", "Logo an/aus"),
+                        ("U", "Uhrzeit/Datum auf dem Beamer ein/aus"),
+                        ("Esc", "alles normal, Einblendung aus"),
+                        (
+                            "F11 / Doppelklick",
+                            "Vollbild des Fensters (Beamer oder Stage-Monitor)",
+                        ),
+                    ] {
+                        ui.monospace(k);
+                        ui.label(v);
+                        ui.end_row();
+                    }
+                });
         });
-    });
 }

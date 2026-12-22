@@ -3,6 +3,8 @@
 //! Contains no GUI code so everything here can be unit-tested.
 
 pub mod bible;
+pub mod clock;
+pub mod documents;
 pub mod library;
 pub mod presentation;
 pub mod schedule;
@@ -25,16 +27,25 @@ pub enum CoreError {
     Format { context: String, message: String },
     #[error("Bibelstelle nicht verstanden: {0}")]
     Reference(String),
+    /// Not an error: the item is still being prepared (e.g. a document is rendering).
+    #[error("{0}")]
+    Pending(String),
     #[error("JSON: {0}")]
     Json(#[from] serde_json::Error),
 }
 
 impl CoreError {
     pub fn io(path: impl Into<PathBuf>, source: std::io::Error) -> Self {
-        CoreError::Io { path: path.into(), source }
+        CoreError::Io {
+            path: path.into(),
+            source,
+        }
     }
     pub fn format(context: impl Into<String>, message: impl Into<String>) -> Self {
-        CoreError::Format { context: context.into(), message: message.into() }
+        CoreError::Format {
+            context: context.into(),
+            message: message.into(),
+        }
     }
 }
 

@@ -14,8 +14,15 @@ use crate::{CoreError, Result};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum SlideKind {
-    Text { primary: Vec<String>, translation: Vec<String> },
+    Text {
+        primary: Vec<String>,
+        translation: Vec<String>,
+    },
     Image(PathBuf),
+    /// Large clock with date.
+    Clock,
+    /// Live camera image; the string is the device name.
+    Camera(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -51,6 +58,8 @@ pub struct Sources<'a> {
     pub library: &'a Library,
     pub bibles: &'a mut BibleCache,
     pub settings: &'a Settings,
+    /// Where rendered document pages are cached.
+    pub cache_dir: &'a Path,
 }
 
 pub fn build(item: &ScheduleItem, src: &mut Sources) -> Result<Vec<SlideContent>> {
@@ -71,20 +80,28 @@ pub fn build(item: &ScheduleItem, src: &mut Sources) -> Result<Vec<SlideContent>
             let b = src.bibles.get(bible)?;
             let verses = b.lookup(&r)?;
             let name = b.name.clone();
-            Ok(bible::split_into_slides(r.book, &verses, src.settings.bible_slide_chars)
-                .into_iter()
-                .map(|s| SlideContent {
-                    label: s.label.clone(),
-                    part: String::new(),
-                    kind: SlideKind::Text { primary: vec![s.text], translation: vec![] },
-                    footer: Some(format!("{} ({name})", s.label)),
-                    background: None,
-                })
-                .collect())
+            Ok(
+                bible::split_into_slides(r.book, &verses, src.settings.bible_slide_chars)
+                    .into_iter()
+                    .map(|s| SlideContent {
+                        label: s.label.clone(),
+                        part: String::new(),
+                        kind: SlideKind::Text {
+                            primary: vec![s.text],
+                            translation: vec![],
+                        },
+                        footer: Some(format!("{} ({name})", s.label)),
+                        background: None,
+                    })
+                    .collect(),
+            )
         }
         ScheduleItem::Image { path, title } => {
             if !path.exists() {
-                return Err(CoreError::format(title.clone(), format!("Bild fehlt: {}", path.display())));
+                return Err(CoreError::format(
+                    title.clone(),
+                    format!("Bild fehlt: {}", path.display()),
+                ));
             }
             Ok(vec![SlideContent {
                 label: title.clone(),
@@ -96,6 +113,42 @@ pub fn build(item: &ScheduleItem, src: &mut Sources) -> Result<Vec<SlideContent>
         }
         ScheduleItem::Text { title, body } => Ok(text_slides(title, body)),
         ScheduleItem::Header { .. } => Ok(Vec::new()),
+        ScheduleItem::Clock { title } => Ok(vec![SlideContent {
+            label: title.clone(),
+            part: String::new(),
+            kind: SlideKind::Clock,
+            footer: None,
+            background: None,
+        }]),
+        ScheduleItem::Camera { device, title } => Ok(vec![SlideContent {
+            label: title.clone(),
+            part: String::new(),
+            kind: SlideKind::Camera(device.clone()),
+            footer: None,
+            background: None,
+        }]),
+        ScheduleItem::Document { path, title } => {
+            if !path.exists() {
+                return Err(CoreError::format(
+                    title.clone(),
+                    format!("Datei fehlt: {}", path.display()),
+                ));
+            }
+            let pages = crate::documents::cached_pages(src.cache_dir, path)
+                .ok_or_else(|| CoreError::Pending("Wird vorbereitet …".into()))?;
+            let n = pages.len();
+            Ok(pages
+                .into_iter()
+                .enumerate()
+                .map(|(i, page)| SlideContent {
+                    label: format!("Seite {} von {n}", i + 1),
+                    part: String::new(),
+                    kind: SlideKind::Image(page),
+                    footer: None,
+                    background: None,
+                })
+                .collect())
+        }
     }
 }
 
@@ -103,14 +156,21 @@ pub fn build(item: &ScheduleItem, src: &mut Sources) -> Result<Vec<SlideContent>
 pub fn song_footer(song: &Song, main_language: u8) -> String {
     let main = song.title_in(main_language);
     let other = song.title_in(if main_language == 1 { 2 } else { 1 });
-    let mut parts = vec![if song.lang_count() >= 2 && other != main { format!("{main} ({other})") } else { main }];
+    let mut parts = vec![if song.lang_count() >= 2 && other != main {
+        format!("{main} ({other})")
+    } else {
+        main
+    }];
     if let Some(a) = song.author() {
         parts.push(a.trim().to_string());
     }
     if let Some(t) = song.header("Translation").filter(|t| !t.trim().is_empty()) {
         parts.push(format!("Übers.: {}", t.trim()));
     }
-    let nat = song.header("NatCopyright").map(str::trim).filter(|c| !c.is_empty());
+    let nat = song
+        .header("NatCopyright")
+        .map(str::trim)
+        .filter(|c| !c.is_empty());
     match (song.copyright().map(str::trim), nat) {
         (Some(c), Some(n)) => parts.push(format!("© {c}, dt. © {n}")),
         (Some(c), None) => parts.push(format!("© {c}")),
@@ -135,14 +195,26 @@ pub fn song_slides(song: &Song, settings: &Settings) -> Vec<SlideContent> {
         let n = part.slides.len();
         for (si, slide) in part.slides.iter().enumerate() {
             let d = song.display_lines(slide, settings.main_language);
-            let base = if part.label.is_empty() { format!("Teil {}", pi + 1) } else { part.label.clone() };
-            let label = if n > 1 { format!("{base} ({}/{n})", si + 1) } else { base };
+            let base = if part.label.is_empty() {
+                format!("Teil {}", pi + 1)
+            } else {
+                part.label.clone()
+            };
+            let label = if n > 1 {
+                format!("{base} ({}/{n})", si + 1)
+            } else {
+                base
+            };
             out.push(SlideContent {
                 label,
                 part: part.label.clone(),
                 kind: SlideKind::Text {
                     primary: d.primary,
-                    translation: if settings.show_translation { d.translation } else { vec![] },
+                    translation: if settings.show_translation {
+                        d.translation
+                    } else {
+                        vec![]
+                    },
                 },
                 footer: None,
                 background: background.clone(),
@@ -168,9 +240,16 @@ pub fn text_slides(title: &str, body: &str) -> Vec<SlideContent> {
         .into_iter()
         .enumerate()
         .map(|(i, lines)| SlideContent {
-            label: if n > 1 { format!("{title} ({}/{n})", i + 1) } else { title.to_string() },
+            label: if n > 1 {
+                format!("{title} ({}/{n})", i + 1)
+            } else {
+                title.to_string()
+            },
             part: String::new(),
-            kind: SlideKind::Text { primary: lines, translation: vec![] },
+            kind: SlideKind::Text {
+                primary: lines,
+                translation: vec![],
+            },
             footer: None,
             background: None,
         })
@@ -188,8 +267,14 @@ mod tests {
         );
         let slides = song_slides(&song, &Settings::default());
         let labels: Vec<_> = slides.iter().map(|s| s.label.as_str()).collect();
-        assert_eq!(labels, vec!["Refrain", "Strophe 1 (1/2)", "Strophe 1 (2/2)", "Refrain"]);
-        assert_eq!(slides[0].footer.as_deref(), Some("T · A · CCLI-Liednummer 42"));
+        assert_eq!(
+            labels,
+            vec!["Refrain", "Strophe 1 (1/2)", "Strophe 1 (2/2)", "Refrain"]
+        );
+        assert_eq!(
+            slides[0].footer.as_deref(),
+            Some("T · A · CCLI-Liednummer 42")
+        );
         assert!(slides[1].footer.is_none());
     }
 

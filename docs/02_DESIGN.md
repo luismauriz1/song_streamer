@@ -168,6 +168,19 @@ Namen/Abkürzungen erlaubt `Joh`, `Johannes`, `John`, `1Kor`, `1. Kor`, `Ps`, `P
 Stellenangaben: `Buch Kapitel[,|:Vers[-Vers]]`, auch `Buch Kapitel,Vers-Kapitel,Vers` über Kapitelgrenzen.
 Aufteilung auf Folien: höchstens ~350 Zeichen pro Folie, Verse werden nicht zerteilt.
 
+## 4.5 Dokumente, Uhr, Kamera
+
+- **Dokumente** (`ScheduleItem::Document`): Präsentationen werden im Hintergrund in PDF umgewandelt
+  (LibreOffice → Keynote → PowerPoint per AppleScript, unter Windows PowerPoint per COM). PDF-Seiten rendert
+  `hayro` (reines Rust) als PNG in `<cache>/documents/<hash>/page-NNN.png`. `pages.txt` wird zuletzt
+  geschrieben, damit nie ein halb fertiger Stand benutzt wird. Der Hash berücksichtigt Pfad, Größe und
+  Änderungszeit. Solange gerendert wird, meldet der Kern `CoreError::Pending`.
+- **Uhr**: Einblendung (`Presentation::clock_overlay`) und eigene Folienart `SlideKind::Clock`. Die Uhrzeit
+  wird einmal pro Frame formatiert, das Datum auf Deutsch ohne Locale-Datenbank.
+- **Kamera** (`SlideKind::Camera(gerät)`): `nokhwa` liest in einem Thread pro Gerät. Das neueste Bild wird pro
+  Frame als Textur hochgeladen. Kameras laufen nur, solange sie live, als nächste Folie, in der Vorschau
+  oder im Kamera-Dialog gebraucht werden.
+
 ## 5. Rendering
 
 `render::paint(painter, rect, frame, theme, textures)` zeichnet ein 16:9-Bild in jedes Rechteck:
@@ -197,7 +210,7 @@ Aufteilung auf Folien: höchstens ~350 Zeichen pro Folie, Verse werden nicht zer
 | ← / ↑ / Bild↑ | vorherige Folie |
 | Pos1 / Ende | erste / letzte Folie |
 | Strg+↓ / Strg+↑ | nächstes / vorheriges Ablaufplan-Element |
-| `1`–`9` | Strophe n des aktuellen Liedes |
+| `1`–`9`, `0` | Folie 1–9, `0` = Folie 10 des Live-Elements (wie SongBeamer) |
 | `R` | Refrain/Chorus |
 | `B` | Schwarz an/aus |
 | `T` | Text aus (nur Hintergrund) an/aus |

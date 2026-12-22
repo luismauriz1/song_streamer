@@ -5,9 +5,12 @@
 
 mod app;
 mod assets;
+mod camera;
 mod devshot;
+mod docs;
 mod fonts;
 mod render;
+mod stage;
 mod textures;
 mod ui;
 

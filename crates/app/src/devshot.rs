@@ -14,24 +14,52 @@ pub struct DevShot {
     frame: u32,
     /// Set in the frame the output window should send its screenshot request.
     pub output_pending: bool,
+    /// Same for the stage monitor (only when it is open).
+    pub stage_pending: bool,
+    pub with_stage: bool,
     saved: Arc<AtomicUsize>,
+    /// Seconds to wait before the screenshots (`SONGSTREAMER_SHOT_DELAY`, default 3).
+    delay: f64,
 }
 
 impl DevShot {
     pub fn from_env() -> Option<DevShot> {
         let dir = PathBuf::from(std::env::var_os("SONGSTREAMER_SCREENSHOT")?);
-        Some(DevShot { dir, frame: 0, output_pending: false, saved: Arc::default() })
+        let with_stage = std::env::var_os("SONGSTREAMER_DEMO_STAGE").is_some();
+        let delay = std::env::var("SONGSTREAMER_SHOT_DELAY")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(3.0);
+        Some(DevShot {
+            dir,
+            frame: 0,
+            output_pending: false,
+            stage_pending: false,
+            with_stage,
+            saved: Arc::default(),
+            delay,
+        })
     }
 
     /// Call once per main-window frame.
     pub fn tick(&mut self, ctx: &egui::Context) {
         self.frame += 1;
         ctx.request_repaint();
-        if self.frame == 40 {
+        // Wait ~3 s so background work (documents, cameras) can finish.
+        if !self.output_pending
+            && !self.stage_pending
+            && ctx.input(|i| i.time) > self.delay
+            && self.frame < 100_000
+        {
+            self.frame = 100_000;
             ctx.send_viewport_cmd(self.callback("main.png"));
             self.output_pending = true;
+            self.stage_pending = self.with_stage;
         }
-        if self.saved.load(Ordering::SeqCst) >= 2 || self.frame > 600 {
+        let expected = if self.with_stage { 3 } else { 2 };
+        if self.saved.load(Ordering::SeqCst) >= expected
+            || ctx.input(|i| i.time) > self.delay + 30.0
+        {
             ctx.send_viewport_cmd(ViewportCommand::Close);
         }
     }

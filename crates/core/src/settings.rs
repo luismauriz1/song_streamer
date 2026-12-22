@@ -22,6 +22,15 @@ pub enum VAlign {
     Bottom,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum Corner {
+    TopLeft,
+    #[default]
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Theme {
@@ -44,6 +53,11 @@ pub struct Theme {
     pub transition_ms: u32,
     pub logo_image: Option<PathBuf>,
     pub logo_text: String,
+    /// Clock overlay: position, size (px @1080p), date and seconds.
+    pub clock_corner: Corner,
+    pub clock_size: f32,
+    pub clock_show_date: bool,
+    pub clock_seconds: bool,
 }
 
 impl Default for Theme {
@@ -65,6 +79,10 @@ impl Default for Theme {
             transition_ms: 250,
             logo_image: None,
             logo_text: "Herzlich willkommen".into(),
+            clock_corner: Corner::TopRight,
+            clock_size: 44.0,
+            clock_show_date: true,
+            clock_seconds: false,
         }
     }
 }
@@ -86,6 +104,8 @@ pub struct Settings {
     pub last_schedule: Option<PathBuf>,
     /// Remembered output window position/size (logical pixels).
     pub output_rect: Option<[f32; 4]>,
+    /// Remembered stage monitor window position/size (logical pixels).
+    pub stage_rect: Option<[f32; 4]>,
 }
 
 impl Default for Settings {
@@ -101,6 +121,7 @@ impl Default for Settings {
             custom_font: None,
             last_schedule: None,
             output_rect: None,
+            stage_rect: None,
         }
     }
 }
@@ -132,13 +153,18 @@ impl Settings {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| CoreError::io(dir, e))?;
         }
-        std::fs::write(path, serde_json::to_string_pretty(self)?).map_err(|e| CoreError::io(path, e))
+        std::fs::write(path, serde_json::to_string_pretty(self)?)
+            .map_err(|e| CoreError::io(path, e))
     }
 
     /// Resolve a possibly relative (and possibly Windows-style) path against the data folder.
     pub fn resolve(&self, path: &str) -> PathBuf {
         let p = PathBuf::from(path.replace('\\', "/"));
-        if p.is_absolute() { p } else { self.data_dir.join(p) }
+        if p.is_absolute() {
+            p
+        } else {
+            self.data_dir.join(p)
+        }
     }
 }
 

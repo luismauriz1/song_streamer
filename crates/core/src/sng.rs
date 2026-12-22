@@ -12,10 +12,35 @@ use crate::{CoreError, Result};
 
 /// Part names recognised at the start of a block (lowercase).
 const PART_NAMES: &[&str] = &[
-    "verse", "vers", "strophe", "refrain", "chorus", "pre-chorus", "prechorus", "pre-refrain",
-    "bridge", "brücke", "intro", "outro", "coda", "ending", "schluss", "misc", "part", "teil",
-    "interlude", "zwischenspiel", "instrumental", "solo", "tag", "unknown", "unbekannt",
-    "unbenannt", "pre-bridge", "vamp", "rap",
+    "verse",
+    "vers",
+    "strophe",
+    "refrain",
+    "chorus",
+    "pre-chorus",
+    "prechorus",
+    "pre-refrain",
+    "bridge",
+    "brücke",
+    "intro",
+    "outro",
+    "coda",
+    "ending",
+    "schluss",
+    "misc",
+    "part",
+    "teil",
+    "interlude",
+    "zwischenspiel",
+    "instrumental",
+    "solo",
+    "tag",
+    "unknown",
+    "unbekannt",
+    "unbenannt",
+    "pre-bridge",
+    "vamp",
+    "rap",
 ];
 
 /// Is `line` a part label such as "Strophe 2", "Chorus", "Refrain b", "Verse 1a"?
@@ -25,7 +50,9 @@ pub fn is_part_label(line: &str) -> bool {
         return false;
     }
     PART_NAMES.iter().any(|name| {
-        let Some(rest) = l.strip_prefix(name) else { return false };
+        let Some(rest) = l.strip_prefix(name) else {
+            return false;
+        };
         let rest = rest.trim_start();
         rest.len() <= 4 && rest.chars().all(|c| c.is_ascii_alphanumeric() || c == '.')
     })
@@ -34,7 +61,10 @@ pub fn is_part_label(line: &str) -> bool {
 /// Decode raw bytes, detecting UTF-8 (with/without BOM) or Windows-1252.
 pub fn decode(bytes: &[u8]) -> (String, SngEncoding) {
     if let Some(rest) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
-        return (String::from_utf8_lossy(rest).into_owned(), SngEncoding::Utf8Bom);
+        return (
+            String::from_utf8_lossy(rest).into_owned(),
+            SngEncoding::Utf8Bom,
+        );
     }
     match std::str::from_utf8(bytes) {
         Ok(s) => (s.to_string(), SngEncoding::Utf8),
@@ -162,7 +192,10 @@ pub fn parse_body(body: &str) -> Vec<SongPart> {
                     // A different part starts inside the block.
                     let finished = std::mem::replace(
                         &mut part,
-                        SongPart { label: label.trim().to_string(), slides: Vec::new() },
+                        SongPart {
+                            label: label.trim().to_string(),
+                            slides: Vec::new(),
+                        },
                     );
                     if !finished.slides.is_empty() || !finished.label.is_empty() {
                         parts.push(finished);
@@ -171,7 +204,11 @@ pub fn parse_body(body: &str) -> Vec<SongPart> {
             }
             if !v.is_empty() {
                 let separator = sep.filter(|s| *s != "--").map(str::to_string);
-                part.slides.push(SongSlide { lines: v, separator, repeated_label });
+                part.slides.push(SongSlide {
+                    lines: v,
+                    separator,
+                    repeated_label,
+                });
             }
         }
         if !part.slides.is_empty() || !part.label.is_empty() {
@@ -231,7 +268,10 @@ pub fn load(path: &Path) -> Result<Song> {
     let mut song = parse(&bytes);
     song.path = Some(path.to_path_buf());
     if song.parts.is_empty() {
-        return Err(CoreError::format(path.display().to_string(), "Lied enthält keinen Text"));
+        return Err(CoreError::format(
+            path.display().to_string(),
+            "Lied enthält keinen Text",
+        ));
     }
     Ok(song)
 }
@@ -318,7 +358,14 @@ mod tests {
 
     #[test]
     fn recognises_labels() {
-        for l in ["Verse 1", "Strophe 12", "Refrain", "chorus 2b", "Pre-Chorus", "Bridge"] {
+        for l in [
+            "Verse 1",
+            "Strophe 12",
+            "Refrain",
+            "chorus 2b",
+            "Pre-Chorus",
+            "Bridge",
+        ] {
             assert!(is_part_label(l), "{l}");
         }
         for l in ["Versammlung der Heiligen", "Jesus", "Refrain des Lebens"] {

@@ -23,6 +23,8 @@ pub struct Presentation {
     pub mode: DisplayMode,
     /// Short message shown at the bottom ("Einblendung").
     pub overlay: Option<String>,
+    /// Clock (and date) shown in a corner of the output.
+    pub clock_overlay: bool,
 }
 
 /// Which part a jump key refers to.
@@ -46,7 +48,10 @@ impl Presentation {
     /// Returns false when there is nothing further.
     pub fn next(&mut self, counts: &[usize], advance_items: bool) -> bool {
         let Some(item) = self.item else {
-            return self.first_presentable(counts, 0).map(|i| self.go_to(i, 0)).is_some();
+            return self
+                .first_presentable(counts, 0)
+                .map(|i| self.go_to(i, 0))
+                .is_some();
         };
         if self.slide + 1 < counts.get(item).copied().unwrap_or(0) {
             self.go_to(item, self.slide + 1);
@@ -65,7 +70,9 @@ impl Presentation {
             return true;
         }
         if advance_items
-            && let Some(j) = (0..item).rev().find(|&j| counts.get(j).copied().unwrap_or(0) > 0)
+            && let Some(j) = (0..item)
+                .rev()
+                .find(|&j| counts.get(j).copied().unwrap_or(0) > 0)
         {
             self.go_to(j, counts[j] - 1);
             return true;
@@ -86,7 +93,10 @@ impl Presentation {
 
     pub fn prev_item(&mut self, counts: &[usize]) -> bool {
         let Some(item) = self.item else { return false };
-        match (0..item).rev().find(|&j| counts.get(j).copied().unwrap_or(0) > 0) {
+        match (0..item)
+            .rev()
+            .find(|&j| counts.get(j).copied().unwrap_or(0) > 0)
+        {
             Some(j) => {
                 self.go_to(j, 0);
                 true
@@ -99,8 +109,24 @@ impl Presentation {
         (from..counts.len()).find(|&j| counts[j] > 0)
     }
 
+    /// SongBeamer-style number keys: key `1`–`9` = slide 1–9, key `0` = slide 10.
+    /// Returns false if the item has no such slide.
+    pub fn go_to_slide_key(&mut self, item: usize, key: u8, counts: &[usize]) -> bool {
+        let index = if key == 0 { 9 } else { usize::from(key) - 1 };
+        if index < counts.get(item).copied().unwrap_or(0) {
+            self.go_to(item, index);
+            true
+        } else {
+            false
+        }
+    }
+
     pub fn toggle(&mut self, mode: DisplayMode) {
-        self.mode = if self.mode == mode { DisplayMode::Normal } else { mode };
+        self.mode = if self.mode == mode {
+            DisplayMode::Normal
+        } else {
+            mode
+        };
     }
 
     /// Jump to a song part. Searches forward from the current slide (wrapping),
@@ -109,7 +135,8 @@ impl Presentation {
         let Some(item) = self.item else { return false };
         let matches = |s: &SlideContent, idx: usize| -> bool {
             let label = s.part.to_lowercase();
-            let first_of_part = idx == 0 || slides[idx - 1].part != s.part || slides[idx - 1].label == s.label;
+            let first_of_part =
+                idx == 0 || slides[idx - 1].part != s.part || slides[idx - 1].label == s.label;
             if !first_of_part {
                 return false;
             }
@@ -117,7 +144,9 @@ impl Presentation {
                 PartKey::Chorus => label.starts_with("refrain") || label.starts_with("chorus"),
                 PartKey::Bridge => label.starts_with("bridge") || label.starts_with("brücke"),
                 PartKey::Verse(n) => {
-                    let is_verse = ["strophe", "verse", "vers"].iter().any(|p| label.starts_with(p));
+                    let is_verse = ["strophe", "verse", "vers"]
+                        .iter()
+                        .any(|p| label.starts_with(p));
                     let num: String = label.chars().filter(|c| c.is_ascii_digit()).collect();
                     is_verse && num.parse::<u32>().ok() == Some(n)
                 }
@@ -153,7 +182,10 @@ mod tests {
         SlideContent {
             label: label.into(),
             part: part.into(),
-            kind: SlideKind::Text { primary: vec![], translation: vec![] },
+            kind: SlideKind::Text {
+                primary: vec![],
+                translation: vec![],
+            },
             footer: None,
             background: None,
         }
@@ -173,6 +205,22 @@ mod tests {
         p.prev(&counts, true);
         assert_eq!((p.item, p.slide), (Some(0), 1));
         assert!(!p.next(&counts, false));
+    }
+
+    #[test]
+    fn number_keys_jump_to_slides() {
+        let counts = [12, 3];
+        let mut p = Presentation::default();
+        assert!(p.go_to_slide_key(0, 1, &counts));
+        assert_eq!((p.item, p.slide), (Some(0), 0));
+        assert!(p.go_to_slide_key(0, 0, &counts));
+        assert_eq!(p.slide, 9);
+        assert!(p.go_to_slide_key(1, 3, &counts));
+        assert_eq!((p.item, p.slide), (Some(1), 2));
+        // Slide 4 does not exist in item 1: nothing changes.
+        assert!(!p.go_to_slide_key(1, 4, &counts));
+        assert_eq!((p.item, p.slide), (Some(1), 2));
+        assert!(!p.go_to_slide_key(1, 0, &counts));
     }
 
     #[test]

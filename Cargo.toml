@@ -10,3 +10,8 @@ license = "GPL-3.0-or-later"
 [profile.release]
 opt-level = 3
 lto = "thin"
+
+# Dependencies (PDF renderer, image codecs) are optimised even in debug builds,
+# otherwise rendering a PDF page takes seconds.
+[profile.dev.package."*"]
+opt-level = 3

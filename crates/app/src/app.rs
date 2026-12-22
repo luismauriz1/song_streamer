@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Application state, keyboard handling, cross-fade and the projector window.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use egui::{Color32, Key, ViewportBuilder, ViewportCommand, ViewportId};
@@ -9,11 +10,20 @@ use songstreamer_core::library::Library;
 use songstreamer_core::presentation::{DisplayMode, PartKey, Presentation};
 use songstreamer_core::schedule::{Schedule, ScheduleItem};
 use songstreamer_core::settings::Settings;
-use songstreamer_core::slides::{self, BibleCache, SlideContent, Sources};
+use songstreamer_core::slides::{self, BibleCache, SlideContent, SlideKind, Sources};
 
-use crate::render::{Renderer, Scene};
+use crate::camera::CameraManager;
+use crate::docs::DocumentWorker;
+use crate::render::{ClockText, Renderer, Scene};
 use crate::textures::TextureCache;
-use crate::ui::dialogs::{BibleDialog, SongEditor, TextDialog};
+use crate::ui::dialogs::{BibleDialog, CameraDialog, SongEditor, TextDialog};
+
+/// Why an item has no slides: a real error, or still being prepared (documents).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ItemError {
+    pub message: String,
+    pub pending: bool,
+}
 
 pub struct SongStreamerApp {
     pub settings: Settings,
@@ -26,7 +36,12 @@ pub struct SongStreamerApp {
     pub schedule_path: Option<PathBuf>,
     pub schedule_dirty: bool,
     /// Slides per schedule item (or an error message), rebuilt on every change.
-    pub slides: Vec<Result<Vec<SlideContent>, String>>,
+    pub slides: Vec<Result<Vec<SlideContent>, ItemError>>,
+    ctx: egui::Context,
+    pub docs: DocumentWorker,
+    pub cameras: CameraManager,
+    pub camera_dialog: Option<CameraDialog>,
+    pub clock: ClockText,
     /// Item shown in the slide grid.
     pub selected: Option<usize>,
 
@@ -51,6 +66,7 @@ pub struct SongStreamerApp {
     window_title: String,
     pub status: String,
     devshot: Option<crate::devshot::DevShot>,
+    pub stage: crate::stage::Stage,
 }
 
 impl SongStreamerApp {
@@ -64,7 +80,16 @@ impl SongStreamerApp {
         crate::fonts::apply(&cc.egui_ctx, settings.custom_font.as_deref());
         cc.egui_ctx.set_visuals(egui::Visuals::dark());
 
+        let cache_root = directories::ProjectDirs::from("de", "SongStreamer", "SongStreamer")
+            .map(|d| d.cache_dir().join("documents"))
+            .unwrap_or_else(|| std::env::temp_dir().join("songstreamer-documents"));
+
         let mut app = SongStreamerApp {
+            ctx: cc.egui_ctx.clone(),
+            docs: DocumentWorker::new(cache_root),
+            cameras: CameraManager::default(),
+            camera_dialog: None,
+            clock: ClockText::now(settings.theme.clock_seconds),
             library: Library::scan(&settings.songs_dir()),
             bible_list: scan_bibles(&settings.bibles_dir()),
             settings,
@@ -94,6 +119,7 @@ impl SongStreamerApp {
             window_title: String::new(),
             status: String::new(),
             devshot: crate::devshot::DevShot::from_env(),
+            stage: crate::stage::Stage::default(),
         };
         if app.settings.bible.is_none() {
             app.settings.bible = app.bible_list.first().map(|(p, _)| p.clone());
@@ -116,35 +142,81 @@ impl SongStreamerApp {
     /// Demo schedule for the screenshot developer mode.
     fn build_demo(&mut self) {
         self.new_schedule();
-        self.schedule.items.push(ScheduleItem::Header { title: "Ankommen".into() });
+        self.schedule.items.push(ScheduleItem::Header {
+            title: "Ankommen".into(),
+        });
         let songs: Vec<_> = self
             .library
             .entries
             .iter()
-            .filter_map(|e| Some((e.song.path.clone()?, e.song.title())))
+            .filter_map(|e| {
+                Some((
+                    e.song.path.clone()?,
+                    e.song.title_in(self.settings.main_language),
+                ))
+            })
             .collect();
         for (path, title) in songs {
             self.schedule.items.push(ScheduleItem::Song { path, title });
         }
         if let Some(bible) = self.settings.bible.clone() {
-            self.schedule.items.push(ScheduleItem::Bible { reference: "Psalm 23".into(), bible });
+            self.schedule.items.push(ScheduleItem::Bible {
+                reference: "Psalm 23".into(),
+                bible,
+            });
         }
         self.schedule.items.push(ScheduleItem::Text {
             title: "Abkündigungen".into(),
             body: "Herzlich willkommen!\n\nNächsten Sonntag: Gemeindefest".into(),
         });
+        self.schedule.items.push(ScheduleItem::Clock {
+            title: "Uhr".into(),
+        });
+        if let Some(doc) = std::env::var_os("SONGSTREAMER_DEMO_DOC") {
+            let path = PathBuf::from(doc);
+            let title = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            self.schedule
+                .items
+                .push(ScheduleItem::Document { path, title });
+        }
+        self.presentation.clock_overlay = std::env::var_os("SONGSTREAMER_DEMO_CLOCK").is_some();
         self.rebuild_slides();
-        let target = std::env::var("SONGSTREAMER_DEMO_ITEM").ok().and_then(|v| v.parse().ok()).unwrap_or(2);
-        let slide = std::env::var("SONGSTREAMER_DEMO_SLIDE").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+        let target = std::env::var("SONGSTREAMER_DEMO_ITEM")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(2);
+        let slide = std::env::var("SONGSTREAMER_DEMO_SLIDE")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0);
         self.go_live(target, slide);
         self.presentation.overlay = std::env::var("SONGSTREAMER_DEMO_OVERLAY").ok();
+        if let Some(sel) = std::env::var("SONGSTREAMER_DEMO_SELECT")
+            .ok()
+            .and_then(|v| v.parse().ok())
+        {
+            self.selected = Some(sel);
+        }
         self.output_open = true;
+        if std::env::var_os("SONGSTREAMER_DEMO_STAGE").is_some() {
+            self.stage.open = true;
+            self.stage.countdown_minutes = 5;
+            self.stage.start();
+            self.stage.message = Some("Noch einmal den Refrain!".into());
+        }
     }
 
     pub fn library_status(&self) -> String {
         let mut s = format!("{} Lieder geladen", self.library.entries.len());
         if !self.library.errors.is_empty() {
-            s.push_str(&format!(", {} Dateien fehlerhaft: {}", self.library.errors.len(), self.library.errors[0]));
+            s.push_str(&format!(
+                ", {} Dateien fehlerhaft: {}",
+                self.library.errors.len(),
+                self.library.errors[0]
+            ));
         }
         s
     }
@@ -160,13 +232,51 @@ impl SongStreamerApp {
 
     /// Rebuild all slides after the schedule, library or settings changed.
     pub fn rebuild_slides(&mut self) {
-        let mut src = Sources { library: &self.library, bibles: &mut self.bibles, settings: &self.settings };
-        self.slides = self
+        let mut src = Sources {
+            library: &self.library,
+            bibles: &mut self.bibles,
+            settings: &self.settings,
+            cache_dir: self.docs.cache_root(),
+        };
+        let results: Vec<_> = self
             .schedule
             .items
             .iter()
-            .map(|item| slides::build(item, &mut src).map_err(|e| e.to_string()))
+            .map(|item| slides::build(item, &mut src))
             .collect();
+        let mut slides = Vec::with_capacity(results.len());
+        for (item, result) in self.schedule.items.iter().zip(results) {
+            slides.push(match result {
+                Ok(s) => Ok(s),
+                Err(songstreamer_core::CoreError::Pending(msg)) => {
+                    // Documents are prepared in the background; show their error once known.
+                    let path = match item {
+                        ScheduleItem::Document { path, .. } => Some(path.clone()),
+                        _ => None,
+                    };
+                    match path.as_ref().and_then(|p| self.docs.errors.get(p)) {
+                        Some(e) => Err(ItemError {
+                            message: e.clone(),
+                            pending: false,
+                        }),
+                        None => {
+                            if let Some(p) = &path {
+                                self.docs.ensure(&self.ctx, p);
+                            }
+                            Err(ItemError {
+                                message: msg,
+                                pending: true,
+                            })
+                        }
+                    }
+                }
+                Err(e) => Err(ItemError {
+                    message: e.to_string(),
+                    pending: false,
+                }),
+            });
+        }
+        self.slides = slides;
         // Keep live position valid.
         if let Some(i) = self.presentation.item {
             match self.slides.get(i) {
@@ -175,13 +285,19 @@ impl SongStreamerApp {
                 _ => self.presentation.item = None,
             }
         }
-        if self.selected.is_some_and(|s| s >= self.schedule.items.len()) {
+        if self
+            .selected
+            .is_some_and(|s| s >= self.schedule.items.len())
+        {
             self.selected = None;
         }
     }
 
     pub fn slide_counts(&self) -> Vec<usize> {
-        self.slides.iter().map(|s| s.as_ref().map_or(0, |v| v.len())).collect()
+        self.slides
+            .iter()
+            .map(|s| s.as_ref().map_or(0, |v| v.len()))
+            .collect()
     }
 
     pub fn slides_of(&self, item: usize) -> &[SlideContent] {
@@ -266,12 +382,16 @@ impl SongStreamerApp {
     }
 
     pub fn open_schedule(&mut self, path: &Path) {
-        let result = if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("col")) {
-            std::fs::read(path).map(|bytes| {
-                let (text, _) = songstreamer_core::sng::decode(&bytes);
-                songstreamer_core::schedule::import_col(&text, &self.library)
-            })
-            .map_err(|e| e.to_string())
+        let result = if path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("col"))
+        {
+            std::fs::read(path)
+                .map(|bytes| {
+                    let (text, _) = songstreamer_core::sng::decode(&bytes);
+                    songstreamer_core::schedule::import_col(&text, &self.library)
+                })
+                .map_err(|e| e.to_string())
         } else {
             Schedule::load(path).map_err(|e| e.to_string())
         };
@@ -337,14 +457,29 @@ impl SongStreamerApp {
         }
         let counts = self.slide_counts();
         let advance = self.settings.auto_advance_item;
-        let (next, prev, first, last, next_item, prev_item, toggles, digit, chorus, bridge, esc, f11) = ctx.input(|i| {
+        let (
+            next,
+            prev,
+            first,
+            last,
+            next_item,
+            prev_item,
+            toggles,
+            digit,
+            chorus,
+            bridge,
+            esc,
+            f11,
+        ) = ctx.input(|i| {
             let cmd = i.modifiers.command;
             (
                 !cmd && (i.key_pressed(Key::ArrowRight)
                     || i.key_pressed(Key::ArrowDown)
                     || i.key_pressed(Key::PageDown)
                     || i.key_pressed(Key::Space)),
-                !cmd && (i.key_pressed(Key::ArrowLeft) || i.key_pressed(Key::ArrowUp) || i.key_pressed(Key::PageUp)),
+                !cmd && (i.key_pressed(Key::ArrowLeft)
+                    || i.key_pressed(Key::ArrowUp)
+                    || i.key_pressed(Key::PageUp)),
                 i.key_pressed(Key::Home),
                 i.key_pressed(Key::End),
                 cmd && i.key_pressed(Key::ArrowDown),
@@ -354,9 +489,20 @@ impl SongStreamerApp {
                     !cmd && i.key_pressed(Key::T),
                     !cmd && i.key_pressed(Key::L),
                 ),
-                [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9]
-                    .iter()
-                    .position(|k| !cmd && i.key_pressed(*k)),
+                [
+                    Key::Num0,
+                    Key::Num1,
+                    Key::Num2,
+                    Key::Num3,
+                    Key::Num4,
+                    Key::Num5,
+                    Key::Num6,
+                    Key::Num7,
+                    Key::Num8,
+                    Key::Num9,
+                ]
+                .iter()
+                .position(|k| !cmd && i.key_pressed(*k)),
                 !cmd && (i.key_pressed(Key::R) || i.key_pressed(Key::C)),
                 !cmd && i.key_pressed(Key::G),
                 i.key_pressed(Key::Escape),
@@ -399,9 +545,6 @@ impl SongStreamerApp {
                 Some(Ok(v)) => v.as_slice(),
                 _ => &[],
             };
-            if let Some(d) = digit {
-                p.jump_to_part(slides, PartKey::Verse(d as u32 + 1));
-            }
             if chorus {
                 p.jump_to_part(slides, PartKey::Chorus);
             }
@@ -409,12 +552,25 @@ impl SongStreamerApp {
                 p.jump_to_part(slides, PartKey::Bridge);
             }
         }
+        // Number keys: slide 1–10 of the live item, or of the selected one if nothing is live.
+        if let Some(key) = digit
+            && let Some(item) = p.item.or(self.selected)
+        {
+            p.go_to_slide_key(item, key as u8, &counts);
+        }
+        if ctx.input(|i| !i.modifiers.command && i.key_pressed(Key::U)) {
+            p.clock_overlay = !p.clock_overlay;
+        }
         if esc {
             p.mode = DisplayMode::Normal;
             p.overlay = None;
         }
         if f11 {
-            self.toggle_fullscreen();
+            if ctx.viewport_id() == stage_viewport_id() {
+                self.stage.toggle_fullscreen();
+            } else {
+                self.toggle_fullscreen();
+            }
         }
         if next || prev || next_item || prev_item || digit.is_some() || chorus || bridge {
             self.selected = self.presentation.item.or(self.selected);
@@ -432,7 +588,10 @@ impl SongStreamerApp {
     // ---------------------------------------------------------------- scene / cross-fade
 
     fn update_scene(&mut self, ctx: &egui::Context) {
-        let scene = Scene { slide: self.live_slide().cloned(), mode: self.presentation.mode };
+        let scene = Scene {
+            slide: self.live_slide().cloned(),
+            mode: self.presentation.mode,
+        };
         if scene != self.current_scene {
             let now = ctx.input(|i| i.time);
             let old = std::mem::replace(&mut self.current_scene, scene);
@@ -455,8 +614,17 @@ impl SongStreamerApp {
 
     /// Paint the live output (with cross-fade and overlay) into `rect`.
     pub fn paint_live(&mut self, ctx: &egui::Context, painter: &egui::Painter, rect: egui::Rect) {
-        let fade = self.previous_scene.as_ref().map(|(s, start)| (s.clone(), self.fade_progress(ctx, *start)));
-        let mut r = Renderer { ctx, theme: &self.settings.theme, textures: &mut self.textures };
+        let fade = self
+            .previous_scene
+            .as_ref()
+            .map(|(s, start)| (s.clone(), self.fade_progress(ctx, *start)));
+        let mut r = Renderer {
+            ctx,
+            theme: &self.settings.theme,
+            textures: &mut self.textures,
+            clock: &self.clock,
+            cameras: &self.cameras.textures,
+        };
         match fade {
             Some((old, t)) => {
                 r.paint_scene(painter, rect, &old, 1.0);
@@ -469,12 +637,31 @@ impl SongStreamerApp {
         {
             r.paint_overlay(painter, rect, text);
         }
+        if self.presentation.clock_overlay && self.presentation.mode != DisplayMode::Black {
+            r.paint_clock_overlay(painter, rect);
+        }
     }
 
     /// Paint any slide (thumbnails, "next" preview) without fade or overlay.
-    pub fn paint_slide(&mut self, ctx: &egui::Context, painter: &egui::Painter, rect: egui::Rect, slide: Option<&SlideContent>) {
-        let scene = Scene { slide: slide.cloned(), mode: DisplayMode::Normal };
-        Renderer { ctx, theme: &self.settings.theme, textures: &mut self.textures }.paint_scene(painter, rect, &scene, 1.0);
+    pub fn paint_slide(
+        &mut self,
+        ctx: &egui::Context,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        slide: Option<&SlideContent>,
+    ) {
+        let scene = Scene {
+            slide: slide.cloned(),
+            mode: DisplayMode::Normal,
+        };
+        Renderer {
+            ctx,
+            theme: &self.settings.theme,
+            textures: &mut self.textures,
+            clock: &self.clock,
+            cameras: &self.cameras.textures,
+        }
+        .paint_scene(painter, rect, &scene, 1.0);
     }
 
     // ---------------------------------------------------------------- projector window
@@ -489,38 +676,153 @@ impl SongStreamerApp {
         if let Some([x, y, w, h]) = self.settings.output_rect {
             builder = builder.with_position([x, y]).with_inner_size([w, h]);
         }
-        ctx.show_viewport_immediate(ViewportId::from_hash_of("songstreamer-output"), builder, |ui, _class| {
-            let octx = ui.ctx().clone();
-            if let Some(d) = self.devshot.as_mut().filter(|d| d.output_pending) {
-                d.output_pending = false;
-                octx.send_viewport_cmd(d.callback("output.png"));
+        ctx.show_viewport_immediate(
+            ViewportId::from_hash_of("songstreamer-output"),
+            builder,
+            |ui, _class| {
+                let octx = ui.ctx().clone();
+                if let Some(d) = self.devshot.as_mut().filter(|d| d.output_pending) {
+                    d.output_pending = false;
+                    octx.send_viewport_cmd(d.callback("output.png"));
+                }
+                if let Some(fs) = self.fullscreen_cmd.take() {
+                    octx.send_viewport_cmd(ViewportCommand::Fullscreen(fs));
+                    octx.send_viewport_cmd(ViewportCommand::CursorVisible(!fs));
+                }
+                let (close, outer, inner) = octx.input(|i| {
+                    let v = i.viewport();
+                    (v.close_requested(), v.outer_rect, v.inner_rect)
+                });
+                if close {
+                    self.output_open = false;
+                    self.output_fullscreen = false;
+                }
+                if !self.output_fullscreen
+                    && let (Some(o), Some(inner)) = (outer, inner)
+                {
+                    self.settings.output_rect =
+                        Some([o.min.x, o.min.y, inner.width(), inner.height()]);
+                }
+                self.handle_keys(&octx);
+                let rect = ui.max_rect();
+                let painter = ui.painter().clone();
+                painter.rect_filled(rect, 0.0, Color32::BLACK);
+                self.paint_live(&octx, &painter, rect);
+                // Double-click toggles fullscreen.
+                let resp = ui.interact(
+                    rect,
+                    ui.scope_id().with("output-area"),
+                    egui::Sense::click(),
+                );
+                if resp.double_clicked() {
+                    self.toggle_fullscreen();
+                }
+            },
+        );
+    }
+}
+
+impl SongStreamerApp {
+    /// Is a clock visible anywhere (overlay, or a clock slide live / selected)?
+    fn clock_visible(&self) -> bool {
+        let is_clock = |s: Option<&SlideContent>| s.is_some_and(|s| s.kind == SlideKind::Clock);
+        self.presentation.clock_overlay
+            || is_clock(self.live_slide())
+            || self
+                .selected
+                .is_some_and(|i| self.slides_of(i).iter().any(|s| s.kind == SlideKind::Clock))
+    }
+
+    /// Run exactly the cameras that are live, next, or shown in the slide grid.
+    fn update_cameras(&mut self, ctx: &egui::Context) {
+        let mut wanted = HashSet::new();
+        if let Some(d) = self.camera_dialog.as_ref().and_then(|d| d.device.clone()) {
+            wanted.insert(d);
+        }
+        let mut add = |s: Option<&SlideContent>| {
+            if let Some(SlideContent {
+                kind: SlideKind::Camera(d),
+                ..
+            }) = s
+            {
+                wanted.insert(d.clone());
             }
-            if let Some(fs) = self.fullscreen_cmd.take() {
-                octx.send_viewport_cmd(ViewportCommand::Fullscreen(fs));
-                octx.send_viewport_cmd(ViewportCommand::CursorVisible(!fs));
+        };
+        add(self.live_slide());
+        add(self.next_slide());
+        if let Some(i) = self.selected {
+            for s in self.slides_of(i) {
+                add(Some(s));
             }
-            let (close, outer, inner) = octx.input(|i| {
+        }
+        self.cameras.update(ctx, &wanted);
+    }
+}
+
+pub fn stage_viewport_id() -> ViewportId {
+    ViewportId::from_hash_of("songstreamer-stage")
+}
+
+impl SongStreamerApp {
+    /// Title of the live item, shown on the stage monitor.
+    fn live_item_title(&self) -> String {
+        self.presentation
+            .item
+            .and_then(|i| self.schedule.items.get(i))
+            .map(|it| it.title())
+            .unwrap_or_default()
+    }
+
+    fn show_stage(&mut self, ctx: &egui::Context) {
+        if !self.stage.open {
+            return;
+        }
+        let mut builder = ViewportBuilder::default()
+            .with_title("SongStreamer – Stage-Monitor")
+            .with_inner_size([960.0, 540.0]);
+        if let Some([x, y, w, h]) = self.settings.stage_rect {
+            builder = builder.with_position([x, y]).with_inner_size([w, h]);
+        }
+        ctx.show_viewport_immediate(stage_viewport_id(), builder, |ui, _class| {
+            let sctx = ui.ctx().clone();
+            if let Some(d) = self.devshot.as_mut().filter(|d| d.stage_pending) {
+                d.stage_pending = false;
+                sctx.send_viewport_cmd(d.callback("stage.png"));
+            }
+            if let Some(fs) = self.stage.fullscreen_cmd.take() {
+                sctx.send_viewport_cmd(ViewportCommand::Fullscreen(fs));
+                sctx.send_viewport_cmd(ViewportCommand::CursorVisible(!fs));
+            }
+            let (close, outer, inner) = sctx.input(|i| {
                 let v = i.viewport();
                 (v.close_requested(), v.outer_rect, v.inner_rect)
             });
             if close {
-                self.output_open = false;
-                self.output_fullscreen = false;
+                self.stage.open = false;
+                self.stage.fullscreen = false;
             }
-            if !self.output_fullscreen
+            if !self.stage.fullscreen
                 && let (Some(o), Some(inner)) = (outer, inner)
             {
-                self.settings.output_rect = Some([o.min.x, o.min.y, inner.width(), inner.height()]);
+                self.settings.stage_rect = Some([o.min.x, o.min.y, inner.width(), inner.height()]);
             }
-            self.handle_keys(&octx);
+            self.handle_keys(&sctx);
+
+            let view = crate::stage::StageView {
+                current: self.live_slide(),
+                next: self.next_slide(),
+                item_title: self.live_item_title(),
+                mode: self.presentation.mode,
+                overlay_on_output: self.presentation.overlay.is_some(),
+                message: self.stage.message.as_deref(),
+                countdown: self.stage.remaining_secs(),
+                clock: chrono::Local::now().format("%H:%M").to_string(),
+            };
             let rect = ui.max_rect();
-            let painter = ui.painter().clone();
-            painter.rect_filled(rect, 0.0, Color32::BLACK);
-            self.paint_live(&octx, &painter, rect);
-            // Double-click toggles fullscreen.
-            let resp = ui.interact(rect, ui.scope_id().with("output-area"), egui::Sense::click());
+            crate::stage::paint_stage(ui.painter(), rect, &view);
+            let resp = ui.interact(rect, ui.scope_id().with("stage-area"), egui::Sense::click());
             if resp.double_clicked() {
-                self.toggle_fullscreen();
+                self.stage.toggle_fullscreen();
             }
         });
     }
@@ -532,6 +834,11 @@ impl eframe::App for SongStreamerApp {
         if let Some(d) = &mut self.devshot {
             d.tick(&ctx);
         }
+        self.clock = ClockText::now(self.settings.theme.clock_seconds);
+        if self.docs.poll() {
+            self.rebuild_slides();
+        }
+        self.update_cameras(&ctx);
         self.handle_keys(&ctx);
         self.update_scene(&ctx);
 
@@ -543,6 +850,11 @@ impl eframe::App for SongStreamerApp {
         self.dialogs(&ctx);
 
         self.show_output(&ctx);
+        self.show_stage(&ctx);
+        if self.stage.open || self.stage.is_running() || self.clock_visible() {
+            // Clock and countdown tick every second.
+            ctx.request_repaint_after(std::time::Duration::from_millis(250));
+        }
         let title = format!(
             "SongStreamer – {}{}",
             self.schedule_path
@@ -568,13 +880,23 @@ fn load_settings() -> (PathBuf, Settings, Option<String>) {
         .unwrap_or_else(|| PathBuf::from("songstreamer-settings.json"));
     match Settings::load(&path) {
         Ok(s) => (path, s, None),
-        Err(e) => (path, Settings::default(), Some(format!("Einstellungen fehlerhaft, Standardwerte aktiv: {e}"))),
+        Err(e) => (
+            path,
+            Settings::default(),
+            Some(format!(
+                "Einstellungen fehlerhaft, Standardwerte aktiv: {e}"
+            )),
+        ),
     }
 }
 
 fn default_data_dir() -> PathBuf {
     directories::UserDirs::new()
-        .and_then(|u| u.document_dir().map(Path::to_path_buf).or_else(|| Some(u.home_dir().to_path_buf())))
+        .and_then(|u| {
+            u.document_dir()
+                .map(Path::to_path_buf)
+                .or_else(|| Some(u.home_dir().to_path_buf()))
+        })
         .unwrap_or_else(|| PathBuf::from("."))
         .join("SongStreamer")
 }

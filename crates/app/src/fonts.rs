@@ -18,13 +18,19 @@ const SYSTEM_FONTS: &[&str] = &[
 
 /// Install the projection font. Falls back to egui's built-in font if nothing is found.
 pub fn apply(ctx: &egui::Context, custom: Option<&Path>) {
-    let candidates = custom.into_iter().map(Path::to_path_buf).chain(SYSTEM_FONTS.iter().map(Into::into));
+    let candidates = custom
+        .into_iter()
+        .map(Path::to_path_buf)
+        .chain(SYSTEM_FONTS.iter().map(Into::into));
     for path in candidates {
         if let Ok(bytes) = std::fs::read(&path) {
             ctx.add_font(FontInsert::new(
                 "projection",
                 FontData::from_owned(bytes),
-                vec![InsertFontFamily { family: FontFamily::Proportional, priority: FontPriority::Highest }],
+                vec![InsertFontFamily {
+                    family: FontFamily::Proportional,
+                    priority: FontPriority::Highest,
+                }],
             ));
             return;
         }

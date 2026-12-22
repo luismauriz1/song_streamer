@@ -3,10 +3,14 @@
 //! so what the operator sees matches the projection exactly.
 
 use egui::text::{LayoutJob, TextFormat};
-use egui::{Align, Align2, Color32, Context, FontId, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2, pos2, vec2};
+use egui::{
+    Align, Align2, Color32, Context, FontId, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2, pos2,
+    vec2,
+};
 use songstreamer_core::presentation::DisplayMode;
-use songstreamer_core::settings::{HAlign, Theme, VAlign};
+use songstreamer_core::settings::{Corner, HAlign, Theme, VAlign};
 use songstreamer_core::slides::{SlideContent, SlideKind};
+use std::collections::HashMap;
 
 use crate::textures::TextureCache;
 
@@ -30,10 +34,38 @@ pub fn fit_16_9(outer: Rect) -> Rect {
     Rect::from_center_size(outer.center(), vec2(w, w * 9.0 / 16.0))
 }
 
+/// Current time and date, formatted once per frame.
+#[derive(Debug, Clone, Default)]
+pub struct ClockText {
+    pub time: String,
+    pub date: String,
+}
+
+impl ClockText {
+    pub fn now(seconds: bool) -> Self {
+        use chrono::{Datelike, Local};
+        let now = Local::now();
+        ClockText {
+            time: now
+                .format(if seconds { "%H:%M:%S" } else { "%H:%M" })
+                .to_string(),
+            date: songstreamer_core::clock::format_date_de(
+                now.weekday().num_days_from_monday(),
+                now.day(),
+                now.month(),
+                now.year(),
+            ),
+        }
+    }
+}
+
 pub struct Renderer<'a> {
     pub ctx: &'a Context,
     pub theme: &'a Theme,
     pub textures: &'a mut TextureCache,
+    pub clock: &'a ClockText,
+    /// Latest frame per camera device.
+    pub cameras: &'a HashMap<String, egui::TextureHandle>,
 }
 
 impl Renderer<'_> {
@@ -50,10 +82,34 @@ impl Renderer<'_> {
 
         // Image slides replace the background entirely.
         if scene.mode == DisplayMode::Normal
-            && let Some(SlideContent { kind: SlideKind::Image(path), .. }) = &scene.slide
+            && let Some(SlideContent {
+                kind: SlideKind::Image(path),
+                ..
+            }) = &scene.slide
         {
             painter.rect_filled(rect, 0.0, Color32::BLACK);
             self.paint_image(&painter, rect, path, false);
+            return;
+        }
+        if scene.mode == DisplayMode::Normal
+            && let Some(SlideContent {
+                kind: SlideKind::Camera(device),
+                ..
+            }) = &scene.slide
+        {
+            painter.rect_filled(rect, 0.0, Color32::BLACK);
+            match self.cameras.get(device) {
+                Some(tex) => paint_texture(&painter, rect, tex, false),
+                None => {
+                    painter.text(
+                        rect.center(),
+                        Align2::CENTER_CENTER,
+                        format!("◉ {device}"),
+                        FontId::proportional((rect.height() / 16.0).max(8.0)),
+                        Color32::from_gray(150),
+                    );
+                }
+            }
             return;
         }
 
@@ -64,7 +120,14 @@ impl Renderer<'_> {
             DisplayMode::BackgroundOnly | DisplayMode::Black => {}
             DisplayMode::Normal => {
                 if let Some(slide) = &scene.slide {
-                    if let SlideKind::Text { primary, translation } = &slide.kind {
+                    if slide.kind == SlideKind::Clock {
+                        self.paint_clock_slide(&painter, rect, scale);
+                    }
+                    if let SlideKind::Text {
+                        primary,
+                        translation,
+                    } = &slide.kind
+                    {
                         let footer_space = if slide.footer.is_some() && self.theme.show_footer {
                             60.0 * scale
                         } else {
@@ -99,6 +162,76 @@ impl Renderer<'_> {
         painter.galley(pos, galley, Color32::WHITE);
     }
 
+    /// Large clock with the date underneath.
+    fn paint_clock_slide(&self, painter: &Painter, rect: Rect, scale: f32) {
+        let color = rgb(self.theme.text_color);
+        let time = painter.layout_no_wrap(
+            self.clock.time.clone(),
+            FontId::proportional(230.0 * scale),
+            color,
+        );
+        let date = painter.layout_no_wrap(
+            self.clock.date.clone(),
+            FontId::proportional(64.0 * scale),
+            color,
+        );
+        let gap = 10.0 * scale;
+        let total = time.size().y + gap + date.size().y;
+        let top = rect.center().y - total / 2.0;
+        let tpos = pos2(rect.center().x - time.size().x / 2.0, top);
+        let dpos = pos2(
+            rect.center().x - date.size().x / 2.0,
+            top + time.size().y + gap,
+        );
+        for (pos, g) in [(tpos, time), (dpos, date)] {
+            if self.theme.shadow {
+                painter.galley_with_override_text_color(
+                    pos + Vec2::splat(4.0 * scale),
+                    g.clone(),
+                    Color32::from_black_alpha(150),
+                );
+            }
+            painter.galley(pos, g, color);
+        }
+    }
+
+    /// Small clock (and date) in a corner of the output, on top of everything.
+    pub fn paint_clock_overlay(&self, painter: &Painter, rect: Rect) {
+        let scale = rect.height() / REF_HEIGHT;
+        let size = self.theme.clock_size * scale;
+        let mut job = LayoutJob::default();
+        let fmt = |s: f32| TextFormat {
+            font_id: FontId::proportional(s),
+            color: Color32::WHITE,
+            ..Default::default()
+        };
+        job.halign = match self.theme.clock_corner {
+            Corner::TopLeft | Corner::BottomLeft => Align::LEFT,
+            _ => Align::RIGHT,
+        };
+        job.append(&self.clock.time, 0.0, fmt(size));
+        if self.theme.clock_show_date {
+            job.append(&format!("\n{}", self.clock.date), 0.0, fmt(size * 0.45));
+        }
+        let galley = painter.layout_job(job);
+        let pad = vec2(18.0, 10.0) * scale;
+        let margin = 24.0 * scale;
+        let box_size = galley.rect.size() + pad * 2.0;
+        let min = match self.theme.clock_corner {
+            Corner::TopLeft => pos2(rect.left() + margin, rect.top() + margin),
+            Corner::TopRight => pos2(rect.right() - margin - box_size.x, rect.top() + margin),
+            Corner::BottomLeft => pos2(rect.left() + margin, rect.bottom() - margin - box_size.y),
+            Corner::BottomRight => pos2(
+                rect.right() - margin - box_size.x,
+                rect.bottom() - margin - box_size.y,
+            ),
+        };
+        let bg = Rect::from_min_size(min, box_size);
+        painter.rect_filled(bg, 12.0 * scale, Color32::from_black_alpha(150));
+        let pos = bg.min + pad - galley.rect.min.to_vec2();
+        painter.galley(pos, galley, Color32::WHITE);
+    }
+
     fn paint_background(&mut self, painter: &Painter, rect: Rect, slide: Option<&SlideContent>) {
         painter.rect_filled(rect, 0.0, rgb(self.theme.background_color));
         let image = slide
@@ -121,23 +254,7 @@ impl Renderer<'_> {
             );
             return;
         };
-        let size = tex.resolution_vec2();
-        let (img_aspect, rect_aspect) = (size.x / size.y, rect.width() / rect.height());
-        let full_uv = Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0));
-        if cover {
-            let uv = if img_aspect > rect_aspect {
-                let w = rect_aspect / img_aspect;
-                Rect::from_min_max(pos2(0.5 - w / 2.0, 0.0), pos2(0.5 + w / 2.0, 1.0))
-            } else {
-                let h = img_aspect / rect_aspect;
-                Rect::from_min_max(pos2(0.0, 0.5 - h / 2.0), pos2(1.0, 0.5 + h / 2.0))
-            };
-            painter.image(tex.id(), rect, uv, Color32::WHITE);
-        } else {
-            let scale = (rect.width() / size.x).min(rect.height() / size.y);
-            let target = Rect::from_center_size(rect.center(), size * scale);
-            painter.image(tex.id(), target, full_uv, Color32::WHITE);
-        }
+        paint_texture(painter, rect, &tex, cover);
     }
 
     fn paint_logo(&mut self, painter: &Painter, rect: Rect, scale: f32) {
@@ -150,7 +267,13 @@ impl Renderer<'_> {
         }
     }
 
-    fn text_job(&self, primary: &[String], translation: &[String], size: f32, width: f32) -> LayoutJob {
+    fn text_job(
+        &self,
+        primary: &[String],
+        translation: &[String],
+        size: f32,
+        width: f32,
+    ) -> LayoutJob {
         let mut job = LayoutJob::default();
         job.wrap.max_width = width;
         job.halign = match self.theme.h_align {
@@ -207,10 +330,17 @@ impl Renderer<'_> {
         scale: f32,
         footer_space: f32,
     ) {
-        if primary.iter().chain(translation).all(|l| l.trim().is_empty()) {
+        if primary
+            .iter()
+            .chain(translation)
+            .all(|l| l.trim().is_empty())
+        {
             return;
         }
-        let margin = vec2(rect.width() * self.theme.margin, rect.height() * self.theme.margin);
+        let margin = vec2(
+            rect.width() * self.theme.margin,
+            rect.height() * self.theme.margin,
+        );
         let mut area = rect.shrink2(margin);
         area.max.y -= footer_space;
         if area.width() < 4.0 || area.height() < 4.0 {
@@ -222,7 +352,8 @@ impl Renderer<'_> {
         let min_size = (14.0 * scale).max(2.0);
         let galley = loop {
             let g = painter.layout_job(self.text_job(primary, translation, size, area.width()));
-            if (g.size().y <= area.height() && g.size().x <= area.width() + 1.0) || size <= min_size {
+            if (g.size().y <= area.height() && g.size().x <= area.width() + 1.0) || size <= min_size
+            {
                 break g;
             }
             size = (size * 0.92).max(min_size);
@@ -242,13 +373,30 @@ impl Renderer<'_> {
 
         if self.theme.shadow {
             let off = Vec2::splat((size * 0.05).max(1.0));
-            painter.galley_with_override_text_color(pos + off, galley.clone(), Color32::from_black_alpha(150));
+            painter.galley_with_override_text_color(
+                pos + off,
+                galley.clone(),
+                Color32::from_black_alpha(150),
+            );
         }
         if self.theme.outline {
             let w = (size * 0.035).max(0.6);
             let outline = rgb(self.theme.outline_color);
-            for (dx, dy) in [(-1., -1.), (0., -1.), (1., -1.), (-1., 0.), (1., 0.), (-1., 1.), (0., 1.), (1., 1.)] {
-                painter.galley_with_override_text_color(pos + vec2(dx * w, dy * w), galley.clone(), outline);
+            for (dx, dy) in [
+                (-1., -1.),
+                (0., -1.),
+                (1., -1.),
+                (-1., 0.),
+                (1., 0.),
+                (-1., 1.),
+                (0., 1.),
+                (1., 1.),
+            ] {
+                painter.galley_with_override_text_color(
+                    pos + vec2(dx * w, dy * w),
+                    galley.clone(),
+                    outline,
+                );
             }
         }
         painter.galley(pos, galley, rgb(self.theme.text_color));
@@ -263,9 +411,37 @@ impl Renderer<'_> {
             Color32::from_white_alpha(210),
             rect.width() - 2.0 * margin,
         );
-        let pos = pos2(rect.left() + margin, rect.bottom() - galley.size().y - 18.0 * scale);
-        painter.galley_with_override_text_color(pos + Vec2::splat(1.5 * scale), galley.clone(), Color32::from_black_alpha(160));
+        let pos = pos2(
+            rect.left() + margin,
+            rect.bottom() - galley.size().y - 18.0 * scale,
+        );
+        painter.galley_with_override_text_color(
+            pos + Vec2::splat(1.5 * scale),
+            galley.clone(),
+            Color32::from_black_alpha(160),
+        );
         painter.galley(pos, galley, Color32::from_white_alpha(210));
+    }
+}
+
+/// Draw a texture contained in (or covering) `rect`.
+pub fn paint_texture(painter: &Painter, rect: Rect, tex: &egui::TextureHandle, cover: bool) {
+    let size = tex.resolution_vec2();
+    let full_uv = Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0));
+    if cover {
+        let (img_aspect, rect_aspect) = (size.x / size.y, rect.width() / rect.height());
+        let uv = if img_aspect > rect_aspect {
+            let w = rect_aspect / img_aspect;
+            Rect::from_min_max(pos2(0.5 - w / 2.0, 0.0), pos2(0.5 + w / 2.0, 1.0))
+        } else {
+            let h = img_aspect / rect_aspect;
+            Rect::from_min_max(pos2(0.0, 0.5 - h / 2.0), pos2(1.0, 0.5 + h / 2.0))
+        };
+        painter.image(tex.id(), rect, uv, Color32::WHITE);
+    } else {
+        let scale = (rect.width() / size.x).min(rect.height() / size.y);
+        let target = Rect::from_center_size(rect.center(), size * scale);
+        painter.image(tex.id(), target, full_uv, Color32::WHITE);
     }
 }
 

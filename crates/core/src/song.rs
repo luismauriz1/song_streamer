@@ -54,7 +54,11 @@ impl Song {
     }
 
     pub fn set_header(&mut self, key: &str, value: &str) {
-        if let Some(entry) = self.headers.iter_mut().find(|(k, _)| k.eq_ignore_ascii_case(key)) {
+        if let Some(entry) = self
+            .headers
+            .iter_mut()
+            .find(|(k, _)| k.eq_ignore_ascii_case(key))
+        {
             entry.1 = value.to_string();
         } else {
             self.headers.push((key.to_string(), value.to_string()));
@@ -126,7 +130,11 @@ impl Song {
         }
         let resolved: Vec<&SongPart> = order
             .iter()
-            .filter_map(|name| self.parts.iter().find(|p| p.label.eq_ignore_ascii_case(name)))
+            .filter_map(|name| {
+                self.parts
+                    .iter()
+                    .find(|p| p.label.eq_ignore_ascii_case(name))
+            })
             .collect();
         if resolved.is_empty() {
             self.parts.iter().collect()
@@ -156,7 +164,9 @@ impl Song {
     /// Title in the given language (1-based); falls back to the main title.
     pub fn title_in(&self, lang: u8) -> String {
         if lang >= 2
-            && let Some(t) = self.header(&format!("TitleLang{lang}")).filter(|t| !t.trim().is_empty())
+            && let Some(t) = self
+                .header(&format!("TitleLang{lang}"))
+                .filter(|t| !t.trim().is_empty())
         {
             return t.trim().to_string();
         }
@@ -172,7 +182,13 @@ impl Song {
 /// Language marker of a line: returns (prefix incl. trailing space, language digits).
 /// SongBeamer writes `#1 text`, `#2 text` and `#12` (both languages); `##2 text` is accepted too.
 fn language_prefix(line: &str) -> (&str, &str) {
-    let hashes = if line.starts_with("##") { 2 } else if line.starts_with('#') { 1 } else { 0 };
+    let hashes = if line.starts_with("##") {
+        2
+    } else if line.starts_with('#') {
+        1
+    } else {
+        0
+    };
     if hashes == 0 {
         return ("", "");
     }
@@ -292,7 +308,10 @@ mod tests {
 
     #[test]
     fn splits_songbeamer_markers_and_swaps_main_language() {
-        let lines: Vec<String> = ["#1 Come", "#2 Komm", "#12", "#1 Go", "#2 Geh"].iter().map(|s| s.to_string()).collect();
+        let lines: Vec<String> = ["#1 Come", "#2 Komm", "#12", "#1 Go", "#2 Geh"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
         let d = split_languages(&lines, 2, 1);
         assert_eq!(d.primary, vec!["Come", "", "Go"]);
         assert_eq!(d.translation, vec!["Komm", "", "Geh"]);
@@ -306,10 +325,23 @@ mod tests {
     #[test]
     fn verse_order_resolves_parts() {
         let mut song = Song::default();
-        song.headers.push(("VerseOrder".into(), "Refrain, Strophe 1, Refrain, Gibtsnicht".into()));
-        song.parts.push(SongPart { label: "Strophe 1".into(), slides: vec![] });
-        song.parts.push(SongPart { label: "Refrain".into(), slides: vec![] });
-        let labels: Vec<_> = song.ordered_parts().iter().map(|p| p.label.clone()).collect();
+        song.headers.push((
+            "VerseOrder".into(),
+            "Refrain, Strophe 1, Refrain, Gibtsnicht".into(),
+        ));
+        song.parts.push(SongPart {
+            label: "Strophe 1".into(),
+            slides: vec![],
+        });
+        song.parts.push(SongPart {
+            label: "Refrain".into(),
+            slides: vec![],
+        });
+        let labels: Vec<_> = song
+            .ordered_parts()
+            .iter()
+            .map(|p| p.label.clone())
+            .collect();
         assert_eq!(labels, vec!["Refrain", "Strophe 1", "Refrain"]);
     }
 }

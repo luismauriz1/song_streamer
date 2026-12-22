@@ -7,7 +7,8 @@ use songstreamer_core::schedule::{ScheduleItem, is_image_path};
 
 use crate::app::SongStreamerApp;
 use crate::render::{fit_16_9, tile_border};
-use crate::ui::dialogs::{BibleDialog, SongEditor, TextDialog};
+use crate::ui::dialogs::{BibleDialog, CameraDialog, SongEditor, TextDialog};
+use songstreamer_core::documents::{DOCUMENT_EXTENSIONS, is_document_path};
 
 const LIVE_RED: Color32 = Color32::from_rgb(220, 50, 50);
 
@@ -38,7 +39,14 @@ impl SongStreamerApp {
                     }
                 });
                 ui.menu_button("Ausgabe", |ui| {
-                    if ui.button(if self.output_open { "Ausgabefenster schließen" } else { "Ausgabefenster öffnen" }).clicked() {
+                    if ui
+                        .button(if self.output_open {
+                            "Ausgabefenster schließen"
+                        } else {
+                            "Ausgabefenster öffnen"
+                        })
+                        .clicked()
+                    {
                         self.output_open = !self.output_open;
                         self.output_fullscreen = false;
                     }
@@ -57,22 +65,53 @@ impl SongStreamerApp {
             });
             ui.add_space(2.0);
             ui.horizontal(|ui| {
-                let out_label = if self.output_open { "📺 Ausgabe: AN" } else { "📺 Ausgabe: AUS" };
-                if ui.selectable_label(self.output_open, out_label).on_hover_text("Ausgabefenster für den Beamer").clicked() {
+                let out_label = if self.output_open {
+                    "📺 Ausgabe: AN"
+                } else {
+                    "📺 Ausgabe: AUS"
+                };
+                if ui
+                    .selectable_label(self.output_open, out_label)
+                    .on_hover_text("Ausgabefenster für den Beamer")
+                    .clicked()
+                {
                     self.output_open = !self.output_open;
                     self.output_fullscreen = false;
                 }
-                if ui.selectable_label(self.output_fullscreen, "⛶ Vollbild").on_hover_text("F11 – vorher Fenster auf den Beamer ziehen").clicked() {
+                if ui
+                    .selectable_label(self.output_fullscreen, "⛶ Vollbild")
+                    .on_hover_text("F11 – vorher Fenster auf den Beamer ziehen")
+                    .clicked()
+                {
                     self.toggle_fullscreen();
+                }
+                if ui
+                    .selectable_label(self.stage.open, "🎤 Stage-Monitor")
+                    .on_hover_text("Bühnenbildschirm für Band und Sprecher")
+                    .clicked()
+                {
+                    self.stage.open = !self.stage.open;
+                    self.stage.fullscreen = false;
                 }
                 ui.separator();
                 self.mode_buttons(ui);
+                if ui
+                    .selectable_label(self.presentation.clock_overlay, "◷ Uhr")
+                    .on_hover_text("U – Uhrzeit (und Datum) auf dem Beamer einblenden")
+                    .clicked()
+                {
+                    self.presentation.clock_overlay = !self.presentation.clock_overlay;
+                }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let (text, color) = match self.presentation.mode {
                         DisplayMode::Black => ("SCHWARZ", Color32::GRAY),
-                        DisplayMode::BackgroundOnly => ("TEXT AUS", Color32::from_rgb(230, 160, 40)),
+                        DisplayMode::BackgroundOnly => {
+                            ("TEXT AUS", Color32::from_rgb(230, 160, 40))
+                        }
                         DisplayMode::Logo => ("LOGO", Color32::from_rgb(90, 150, 255)),
-                        DisplayMode::Normal if self.presentation.item.is_some() => ("● LIVE", LIVE_RED),
+                        DisplayMode::Normal if self.presentation.item.is_some() => {
+                            ("● LIVE", LIVE_RED)
+                        }
                         DisplayMode::Normal => ("bereit", Color32::GRAY),
                     };
                     ui.label(RichText::new(text).strong().color(color).size(16.0));
@@ -86,10 +125,18 @@ impl SongStreamerApp {
         let p = &mut self.presentation;
         for (mode, label, hint) in [
             (DisplayMode::Black, "■ Schwarz", "B – alles schwarz"),
-            (DisplayMode::BackgroundOnly, "▭ Text aus", "T – nur Hintergrund"),
+            (
+                DisplayMode::BackgroundOnly,
+                "▭ Text aus",
+                "T – nur Hintergrund",
+            ),
             (DisplayMode::Logo, "★ Logo", "L – Logo/Begrüßung"),
         ] {
-            if ui.selectable_label(p.mode == mode, label).on_hover_text(hint).clicked() {
+            if ui
+                .selectable_label(p.mode == mode, label)
+                .on_hover_text(hint)
+                .clicked()
+            {
                 p.toggle(mode);
             }
         }
@@ -127,7 +174,9 @@ impl SongStreamerApp {
             self.save_schedule(Some(p));
         }
         if ui.button("SongBeamer-Ablauf importieren (.col)…").clicked()
-            && let Some(p) = rfd::FileDialog::new().add_filter("SongBeamer-Ablauf", &["col"]).pick_file()
+            && let Some(p) = rfd::FileDialog::new()
+                .add_filter("SongBeamer-Ablauf", &["col"])
+                .pick_file()
         {
             self.open_schedule(&p);
         }
@@ -147,7 +196,10 @@ impl SongStreamerApp {
     }
 
     fn import_songs(&mut self) {
-        let Some(files) = rfd::FileDialog::new().add_filter("SongBeamer-Lied", &["sng"]).pick_files() else {
+        let Some(files) = rfd::FileDialog::new()
+            .add_filter("SongBeamer-Lied", &["sng"])
+            .pick_files()
+        else {
             return;
         };
         let dir = self.settings.songs_dir();
@@ -170,7 +222,9 @@ impl SongStreamerApp {
             ui.horizontal(|ui| {
                 ui.label(&self.status);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.weak("←/→ Folie · Strg+↑/↓ Element · 1–9 Strophe · R Refrain · B/T/L · Esc");
+                    ui.weak(
+                        "←/→ Folie · Strg+↑/↓ Element · 1–0 Folie 1–10 · R Refrain · B/T/L · Esc",
+                    );
                 });
             });
         });
@@ -179,12 +233,20 @@ impl SongStreamerApp {
     // ------------------------------------------------------------ schedule + library
 
     pub fn schedule_panel(&mut self, ui: &mut egui::Ui) {
-        Panel::left("left_panel").resizable(true).default_size(310.0).min_size(240.0).show(ui, |ui| {
-            Panel::bottom("library_panel").resizable(true).default_size(380.0).min_size(150.0).show(ui, |ui| {
-                self.library_section(ui);
+        Panel::left("left_panel")
+            .resizable(true)
+            .default_size(310.0)
+            .min_size(240.0)
+            .show(ui, |ui| {
+                Panel::bottom("library_panel")
+                    .resizable(true)
+                    .default_size(380.0)
+                    .min_size(150.0)
+                    .show(ui, |ui| {
+                        self.library_section(ui);
+                    });
+                self.schedule_section(ui);
             });
-            self.schedule_section(ui);
-        });
     }
 
     fn schedule_section(&mut self, ui: &mut egui::Ui) {
@@ -208,81 +270,119 @@ impl SongStreamerApp {
             if ui.small_button("+ Überschrift").clicked() {
                 self.text_dialog = Some(TextDialog::new(true));
             }
+            if ui
+                .small_button("+ PDF / PowerPoint")
+                .on_hover_text("PDF, PowerPoint (.pptx/.ppt), Keynote oder Impress – jede Seite wird eine Folie")
+                .clicked()
+                && let Some(path) = self.pick_document_path()
+            {
+                let title = file_title(&path);
+                self.add_item(ScheduleItem::Document { path, title });
+            }
+            if ui
+                .small_button("+ Kamera")
+                .on_hover_text("Webcam, Capture-Karte oder OBS Virtual Camera")
+                .clicked()
+            {
+                self.camera_dialog = Some(CameraDialog::new(&mut self.cameras));
+            }
+            if ui.small_button("+ Uhr").on_hover_text("Große Uhr mit Datum, z. B. vor Gottesdienstbeginn").clicked() {
+                self.add_item(ScheduleItem::Clock { title: "Uhr".into() });
+            }
         });
         ui.separator();
 
         let mut action = None;
         let n = self.schedule.items.len();
-        ScrollArea::vertical().id_salt("schedule_scroll").auto_shrink([false, false]).show(ui, |ui| {
-            if n == 0 {
-                ui.weak("Noch leer. Lieder unten suchen und mit + hinzufügen.");
-            }
-            for (i, item) in self.schedule.items.iter().enumerate() {
-                let is_live = self.presentation.item == Some(i);
-                let is_sel = self.selected == Some(i);
-                let error = self.slides.get(i).and_then(|r| r.as_ref().err());
-                let mut text = RichText::new(format!("{}  {}", item.icon(), item.title()));
-                if matches!(item, ScheduleItem::Header { .. }) {
-                    text = text.strong().color(Color32::from_rgb(150, 190, 255));
+        ScrollArea::vertical()
+            .id_salt("schedule_scroll")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                if n == 0 {
+                    ui.weak("Noch leer. Lieder unten suchen und mit + hinzufügen.");
                 }
-                if error.is_some() {
-                    text = text.color(Color32::LIGHT_RED);
-                }
-                if is_live {
-                    text = text.strong();
-                }
-                let resp = ui
-                    .horizontal(|ui| {
-                        ui.label(RichText::new(if is_live { "●" } else { " " }).color(LIVE_RED));
-                        ui.add(egui::Button::selectable(is_sel, text).truncate())
-                    })
-                    .inner;
-                let resp = match error {
-                    Some(e) => resp.on_hover_text(e),
-                    None => resp,
-                };
-                if resp.clicked() {
-                    action = Some(ScheduleAction::Select(i));
-                }
-                if resp.double_clicked() {
-                    action = Some(ScheduleAction::GoLive(i));
-                }
-                resp.context_menu(|ui| {
-                    if ui.button("Live schalten").clicked() {
+                for (i, item) in self.schedule.items.iter().enumerate() {
+                    let is_live = self.presentation.item == Some(i);
+                    let is_sel = self.selected == Some(i);
+                    let error = self.slides.get(i).and_then(|r| r.as_ref().err());
+                    let mut text = RichText::new(format!("{}  {}", item.icon(), item.title()));
+                    if matches!(item, ScheduleItem::Header { .. }) {
+                        text = text.strong().color(Color32::from_rgb(150, 190, 255));
+                    }
+                    match error {
+                        Some(e) if e.pending => text = text.italics().color(Color32::GRAY),
+                        Some(_) => text = text.color(Color32::LIGHT_RED),
+                        None => {}
+                    }
+                    if is_live {
+                        text = text.strong();
+                    }
+                    let resp = ui
+                        .horizontal(|ui| {
+                            ui.label(
+                                RichText::new(if is_live { "●" } else { " " }).color(LIVE_RED),
+                            );
+                            ui.add(egui::Button::selectable(is_sel, text).truncate())
+                        })
+                        .inner;
+                    let resp = match error {
+                        Some(e) => resp.on_hover_text(&e.message),
+                        None => resp,
+                    };
+                    if resp.clicked() {
+                        action = Some(ScheduleAction::Select(i));
+                    }
+                    if resp.double_clicked() {
                         action = Some(ScheduleAction::GoLive(i));
                     }
-                    if ui.button("Bearbeiten").clicked() {
-                        action = Some(ScheduleAction::Edit(i));
-                    }
-                    if i > 0 && ui.button("Nach oben").clicked() {
-                        action = Some(ScheduleAction::Move(i, i - 1));
-                    }
-                    if i + 1 < n && ui.button("Nach unten").clicked() {
-                        action = Some(ScheduleAction::Move(i, i + 1));
-                    }
-                    if ui.button("Entfernen").clicked() {
-                        action = Some(ScheduleAction::Remove(i));
-                    }
-                });
-            }
-            if let Some(sel) = self.selected.filter(|s| *s < n) {
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    if ui.add_enabled(sel > 0, egui::Button::new("⬆")).on_hover_text("Nach oben").clicked() {
-                        action = Some(ScheduleAction::Move(sel, sel - 1));
-                    }
-                    if ui.add_enabled(sel + 1 < n, egui::Button::new("⬇")).on_hover_text("Nach unten").clicked() {
-                        action = Some(ScheduleAction::Move(sel, sel + 1));
-                    }
-                    if ui.button("Bearb.").on_hover_text("Bearbeiten").clicked() {
-                        action = Some(ScheduleAction::Edit(sel));
-                    }
-                    if ui.button("🗑").on_hover_text("Aus dem Ablauf entfernen").clicked() {
-                        action = Some(ScheduleAction::Remove(sel));
-                    }
-                });
-            }
-        });
+                    resp.context_menu(|ui| {
+                        if ui.button("Live schalten").clicked() {
+                            action = Some(ScheduleAction::GoLive(i));
+                        }
+                        if ui.button("Bearbeiten").clicked() {
+                            action = Some(ScheduleAction::Edit(i));
+                        }
+                        if i > 0 && ui.button("Nach oben").clicked() {
+                            action = Some(ScheduleAction::Move(i, i - 1));
+                        }
+                        if i + 1 < n && ui.button("Nach unten").clicked() {
+                            action = Some(ScheduleAction::Move(i, i + 1));
+                        }
+                        if ui.button("Entfernen").clicked() {
+                            action = Some(ScheduleAction::Remove(i));
+                        }
+                    });
+                }
+                if let Some(sel) = self.selected.filter(|s| *s < n) {
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        if ui
+                            .add_enabled(sel > 0, egui::Button::new("⬆"))
+                            .on_hover_text("Nach oben")
+                            .clicked()
+                        {
+                            action = Some(ScheduleAction::Move(sel, sel - 1));
+                        }
+                        if ui
+                            .add_enabled(sel + 1 < n, egui::Button::new("⬇"))
+                            .on_hover_text("Nach unten")
+                            .clicked()
+                        {
+                            action = Some(ScheduleAction::Move(sel, sel + 1));
+                        }
+                        if ui.button("Bearb.").on_hover_text("Bearbeiten").clicked() {
+                            action = Some(ScheduleAction::Edit(sel));
+                        }
+                        if ui
+                            .button("🗑")
+                            .on_hover_text("Aus dem Ablauf entfernen")
+                            .clicked()
+                        {
+                            action = Some(ScheduleAction::Remove(sel));
+                        }
+                    });
+                }
+            });
 
         match action {
             Some(ScheduleAction::Select(i)) => self.selected = Some(i),
@@ -333,9 +433,29 @@ impl SongStreamerApp {
                 d.edit_index = Some(i);
                 self.bible_dialog = Some(d);
             }
+            Some(ScheduleItem::Document { .. }) => {
+                if let Some(path) = self.pick_document_path() {
+                    let title = file_title(&path);
+                    self.schedule.items[i] = ScheduleItem::Document { path, title };
+                    self.schedule_dirty = true;
+                    self.rebuild_slides();
+                }
+            }
+            Some(ScheduleItem::Camera { device, .. }) => {
+                let mut d = CameraDialog::new(&mut self.cameras);
+                d.device = Some(device);
+                d.edit_index = Some(i);
+                self.camera_dialog = Some(d);
+            }
+            Some(ScheduleItem::Clock { .. }) => {
+                self.status = "Uhr-Darstellung: Extras → Einstellungen → Uhr".into();
+            }
             Some(ScheduleItem::Image { .. }) => {
                 if let Some(path) = self.pick_image_path() {
-                    let title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    let title = path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default();
                     self.schedule.items[i] = ScheduleItem::Image { path, title };
                     self.schedule_dirty = true;
                     self.rebuild_slides();
@@ -343,6 +463,13 @@ impl SongStreamerApp {
             }
             None => {}
         }
+    }
+
+    fn pick_document_path(&self) -> Option<std::path::PathBuf> {
+        rfd::FileDialog::new()
+            .add_filter("PDF und Präsentationen", DOCUMENT_EXTENSIONS)
+            .pick_file()
+            .filter(|p| is_document_path(p))
     }
 
     fn pick_image_path(&self) -> Option<std::path::PathBuf> {
@@ -355,7 +482,10 @@ impl SongStreamerApp {
 
     fn pick_image(&mut self) {
         if let Some(path) = self.pick_image_path() {
-            let title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let title = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
             self.add_item(ScheduleItem::Image { path, title });
         }
     }
@@ -376,47 +506,71 @@ impl SongStreamerApp {
                 .desired_width(f32::INFINITY),
         );
         let hits = self.library.search(&self.search);
-        ui.weak(format!("{} von {} Liedern", hits.len(), self.library.entries.len()));
+        ui.weak(format!(
+            "{} von {} Liedern",
+            hits.len(),
+            self.library.entries.len()
+        ));
 
         let mut add = None;
         let mut edit = None;
         let lang = self.settings.main_language;
-        ScrollArea::vertical().id_salt("library_scroll").auto_shrink([false, false]).show(ui, |ui| {
-            for idx in hits {
-                let entry = &self.library.entries[idx];
-                ui.horizontal(|ui| {
-                    if ui.small_button("+").on_hover_text("Zum Ablauf hinzufügen").clicked() {
-                        add = Some(idx);
-                    }
-                    if ui.small_button("Bearb.").on_hover_text("Bearbeiten").clicked() {
-                        edit = Some(idx);
-                    }
-                    let resp = ui
-                        .add(egui::Label::new(entry.song.title_in(lang)).truncate().sense(Sense::click()))
-                        .on_hover_ui(|ui| {
-                            let preview: Vec<String> = entry
-                                .song
-                                .parts
-                                .first()
-                                .and_then(|p| p.slides.first())
-                                .map(|s| entry.song.display_lines(s, self.settings.main_language).primary)
-                                .unwrap_or_default();
-                            ui.strong(entry.song.title_in(lang));
-                            if entry.song.lang_count() >= 2 {
-                                ui.weak(entry.song.title_in(if lang == 1 { 2 } else { 1 }));
-                            }
-                            if let Some(a) = entry.song.author() {
-                                ui.weak(a);
-                            }
-                            ui.label(preview.join("\n"));
-                            ui.weak("Doppelklick: zum Ablauf hinzufügen");
-                        });
-                    if resp.double_clicked() {
-                        add = Some(idx);
-                    }
-                });
-            }
-        });
+        ScrollArea::vertical()
+            .id_salt("library_scroll")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                for idx in hits {
+                    let entry = &self.library.entries[idx];
+                    ui.horizontal(|ui| {
+                        if ui
+                            .small_button("+")
+                            .on_hover_text("Zum Ablauf hinzufügen")
+                            .clicked()
+                        {
+                            add = Some(idx);
+                        }
+                        if ui
+                            .small_button("Bearb.")
+                            .on_hover_text("Bearbeiten")
+                            .clicked()
+                        {
+                            edit = Some(idx);
+                        }
+                        let resp = ui
+                            .add(
+                                egui::Label::new(entry.song.title_in(lang))
+                                    .truncate()
+                                    .sense(Sense::click()),
+                            )
+                            .on_hover_ui(|ui| {
+                                let preview: Vec<String> = entry
+                                    .song
+                                    .parts
+                                    .first()
+                                    .and_then(|p| p.slides.first())
+                                    .map(|s| {
+                                        entry
+                                            .song
+                                            .display_lines(s, self.settings.main_language)
+                                            .primary
+                                    })
+                                    .unwrap_or_default();
+                                ui.strong(entry.song.title_in(lang));
+                                if entry.song.lang_count() >= 2 {
+                                    ui.weak(entry.song.title_in(if lang == 1 { 2 } else { 1 }));
+                                }
+                                if let Some(a) = entry.song.author() {
+                                    ui.weak(a);
+                                }
+                                ui.label(preview.join("\n"));
+                                ui.weak("Doppelklick: zum Ablauf hinzufügen");
+                            });
+                        if resp.double_clicked() {
+                            add = Some(idx);
+                        }
+                    });
+                }
+            });
         if let Some(idx) = add {
             let song = &self.library.entries[idx].song;
             if let Some(path) = song.path.clone() {
@@ -425,7 +579,9 @@ impl SongStreamerApp {
             }
         }
         if let Some(idx) = edit {
-            self.editor = Some(SongEditor::from_song(self.library.entries[idx].song.clone()));
+            self.editor = Some(SongEditor::from_song(
+                self.library.entries[idx].song.clone(),
+            ));
         }
     }
 
@@ -438,17 +594,22 @@ impl SongStreamerApp {
                 ui.vertical_centered(|ui| {
                     ui.heading("Willkommen bei SongStreamer");
                     ui.add_space(8.0);
-                    ui.label("1. Links unten ein Lied suchen und mit + in den Ablaufplan übernehmen.");
+                    ui.label(
+                        "1. Links unten ein Lied suchen und mit + in den Ablaufplan übernehmen.",
+                    );
                     ui.label("2. Element im Ablaufplan anklicken – hier erscheinen seine Folien.");
                     ui.label("3. Folie anklicken = live. Weiter mit Pfeiltasten oder Leertaste.");
-                    ui.label("4. „📺 Ausgabe“ öffnen, Fenster auf den Beamer ziehen, F11 für Vollbild.");
+                    ui.label(
+                        "4. „📺 Ausgabe“ öffnen, Fenster auf den Beamer ziehen, F11 für Vollbild.",
+                    );
                 });
                 return;
             };
             let item = self.schedule.items[sel].clone();
             ui.horizontal(|ui| {
                 ui.heading(format!("{}  {}", item.icon(), item.title()));
-                if !matches!(item, ScheduleItem::Header { .. }) && ui.button("Bearbeiten").clicked() {
+                if !matches!(item, ScheduleItem::Header { .. }) && ui.button("Bearbeiten").clicked()
+                {
                     self.edit_item(sel);
                 }
             });
@@ -456,8 +617,23 @@ impl SongStreamerApp {
 
             let slides = match self.slides.get(sel) {
                 Some(Ok(s)) => s.clone(),
+                Some(Err(e)) if e.pending => {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(&e.message);
+                    });
+                    ui.weak("Präsentationen werden dafür in PDF umgewandelt; das kann bei großen Dateien etwas dauern.");
+                    return;
+                }
                 Some(Err(e)) => {
-                    ui.colored_label(Color32::LIGHT_RED, e);
+                    let e = e.clone();
+                    ui.colored_label(Color32::LIGHT_RED, &e.message);
+                    if let ScheduleItem::Document { path, .. } = &item
+                        && ui.button("Erneut versuchen").clicked()
+                    {
+                        self.docs.retry(path);
+                        self.rebuild_slides();
+                    }
                     return;
                 }
                 None => return,
@@ -473,40 +649,152 @@ impl SongStreamerApp {
             });
             let ctx = ui.ctx().clone();
             let tile_w = self.tile_width;
-            ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
-                    for (idx, slide) in slides.iter().enumerate() {
-                        let size = Vec2::new(tile_w, tile_w * 9.0 / 16.0 + 22.0);
-                        let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
-                        if !ui.is_rect_visible(rect) {
-                            continue;
+            ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
+                        for (idx, slide) in slides.iter().enumerate() {
+                            let size = Vec2::new(tile_w, tile_w * 9.0 / 16.0 + 22.0);
+                            let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+                            if !ui.is_rect_visible(rect) {
+                                continue;
+                            }
+                            let thumb = egui::Rect::from_min_size(
+                                rect.min,
+                                vec2(tile_w, tile_w * 9.0 / 16.0),
+                            );
+                            let painter = ui.painter().clone();
+                            self.paint_slide(&ctx, &painter, thumb, Some(slide));
+                            let live = self.presentation.item == Some(sel)
+                                && self.presentation.slide == idx;
+                            tile_border(&painter, thumb, live, resp.hovered());
+                            painter.text(
+                                egui::pos2(rect.left() + 2.0, thumb.bottom() + 4.0),
+                                egui::Align2::LEFT_TOP,
+                                format!("{}  {}", idx + 1, slide.label),
+                                egui::FontId::proportional(13.0),
+                                if live {
+                                    LIVE_RED
+                                } else {
+                                    ui.visuals().text_color()
+                                },
+                            );
+                            if resp.clicked() {
+                                self.go_live(sel, idx);
+                            }
                         }
-                        let thumb = egui::Rect::from_min_size(rect.min, vec2(tile_w, tile_w * 9.0 / 16.0));
-                        let painter = ui.painter().clone();
-                        self.paint_slide(&ctx, &painter, thumb, Some(slide));
-                        let live = self.presentation.item == Some(sel) && self.presentation.slide == idx;
-                        tile_border(&painter, thumb, live, resp.hovered());
-                        painter.text(
-                            egui::pos2(rect.left() + 2.0, thumb.bottom() + 4.0),
-                            egui::Align2::LEFT_TOP,
-                            format!("{}  {}", idx + 1, slide.label),
-                            egui::FontId::proportional(13.0),
-                            if live { LIVE_RED } else { ui.visuals().text_color() },
-                        );
-                        if resp.clicked() {
-                            self.go_live(sel, idx);
-                        }
-                    }
+                    });
                 });
+        });
+    }
+
+    // ------------------------------------------------------------ stage controls
+
+    fn stage_controls(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Stage-Monitor").strong());
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui
+                    .small_button(if self.stage.fullscreen {
+                        "Vollbild aus"
+                    } else {
+                        "Vollbild"
+                    })
+                    .clicked()
+                {
+                    self.stage.toggle_fullscreen();
+                }
+                if ui
+                    .small_button(if self.stage.open {
+                        "Schließen"
+                    } else {
+                        "Öffnen"
+                    })
+                    .clicked()
+                {
+                    self.stage.open = !self.stage.open;
+                    self.stage.fullscreen = false;
+                }
             });
+        });
+        ui.horizontal(|ui| {
+            ui.label("Countdown");
+            ui.add_enabled(
+                self.stage.remaining_secs().is_none(),
+                egui::DragValue::new(&mut self.stage.countdown_minutes)
+                    .range(1..=180)
+                    .suffix(" min"),
+            );
+            if self.stage.is_running() {
+                if ui.button("⏸").on_hover_text("Anhalten").clicked() {
+                    self.stage.pause();
+                }
+            } else if ui
+                .button("▶")
+                .on_hover_text("Starten / fortsetzen")
+                .clicked()
+            {
+                self.stage.start();
+            }
+            if ui
+                .add_enabled(
+                    self.stage.remaining_secs().is_some(),
+                    egui::Button::new("↺"),
+                )
+                .on_hover_text("Zurücksetzen")
+                .clicked()
+            {
+                self.stage.reset();
+            }
+            if let Some(secs) = self.stage.remaining_secs() {
+                ui.label(
+                    RichText::new(crate::stage::format_countdown(secs))
+                        .monospace()
+                        .strong()
+                        .color(crate::stage::countdown_color(secs)),
+                );
+            }
+        });
+        let resp = ui.add(
+            egui::TextEdit::singleline(&mut self.stage.message_input)
+                .hint_text("Nachricht an die Bühne, z. B. „Noch 5 Minuten“")
+                .desired_width(f32::INFINITY),
+        );
+        let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        ui.horizontal(|ui| {
+            if ui.button("Senden").clicked() || enter {
+                self.stage.send_message();
+            }
+            if ui
+                .add_enabled(self.stage.message.is_some(), egui::Button::new("Löschen"))
+                .clicked()
+            {
+                self.stage.message = None;
+            }
+            if let Some(m) = &self.stage.message {
+                ui.weak(format!("zeigt: {m}"));
+            }
         });
     }
 
     // ------------------------------------------------------------ live panel
 
     pub fn live_panel(&mut self, ui: &mut egui::Ui) {
-        Panel::right("live_panel").resizable(true).default_size(380.0).min_size(280.0).show(ui, |ui| {
+        Panel::right("live_panel")
+            .resizable(true)
+            .default_size(380.0)
+            .min_size(280.0)
+            .show(ui, |ui| {
+                ScrollArea::vertical()
+                    .id_salt("live_scroll")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| self.live_panel_contents(ui));
+            });
+    }
+
+    fn live_panel_contents(&mut self, ui: &mut egui::Ui) {
+        {
             let ctx = ui.ctx().clone();
             ui.add_space(4.0);
             ui.horizontal(|ui| {
@@ -527,11 +815,17 @@ impl SongStreamerApp {
                 let counts = self.slide_counts();
                 let adv = self.settings.auto_advance_item;
                 let bw = (ui.available_width() - 8.0) / 2.0;
-                if ui.add_sized([bw, 32.0], egui::Button::new("◀ Zurück")).clicked() {
+                if ui
+                    .add_sized([bw, 32.0], egui::Button::new("◀ Zurück"))
+                    .clicked()
+                {
                     self.presentation.prev(&counts, adv);
                     self.selected = self.presentation.item.or(self.selected);
                 }
-                if ui.add_sized([bw, 32.0], egui::Button::new("Weiter ▶")).clicked() {
+                if ui
+                    .add_sized([bw, 32.0], egui::Button::new("Weiter ▶"))
+                    .clicked()
+                {
                     self.presentation.next(&counts, adv);
                     self.selected = self.presentation.item.or(self.selected);
                 }
@@ -549,7 +843,13 @@ impl SongStreamerApp {
                 }
                 None => {
                     painter.rect_filled(nrect, 0.0, Color32::from_gray(25));
-                    painter.text(nrect.center(), egui::Align2::CENTER_CENTER, "Ende", egui::FontId::proportional(14.0), Color32::GRAY);
+                    painter.text(
+                        nrect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        "Ende",
+                        egui::FontId::proportional(14.0),
+                        Color32::GRAY,
+                    );
                 }
             }
             tile_border(&painter, nrect, false, false);
@@ -567,16 +867,32 @@ impl SongStreamerApp {
                 if ui.button("▶ Einblenden").clicked() {
                     self.show_overlay();
                 }
-                if ui.add_enabled(self.presentation.overlay.is_some(), egui::Button::new("✖ Ausblenden")).clicked() {
+                if ui
+                    .add_enabled(
+                        self.presentation.overlay.is_some(),
+                        egui::Button::new("✖ Ausblenden"),
+                    )
+                    .clicked()
+                {
                     self.presentation.overlay = None;
                 }
             });
 
             ui.add_space(10.0);
             ui.separator();
+            self.stage_controls(ui);
+
+            ui.add_space(10.0);
+            ui.separator();
             if !self.output_open {
                 ui.weak("Das Ausgabefenster ist geschlossen. Oben „📺 Ausgabe“ öffnen, auf den Beamer ziehen, dann F11 oder Doppelklick für Vollbild.");
             }
-        });
+        }
     }
+}
+
+fn file_title(path: &std::path::Path) -> String {
+    path.file_stem()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
