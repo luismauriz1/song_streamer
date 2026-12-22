@@ -1,0 +1,582 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Main window panels: menu/toolbar, schedule + song search, slide grid, live area.
+
+use egui::{Align, Color32, Layout, Panel, RichText, ScrollArea, Sense, Vec2, vec2};
+use songstreamer_core::presentation::DisplayMode;
+use songstreamer_core::schedule::{ScheduleItem, is_image_path};
+
+use crate::app::SongStreamerApp;
+use crate::render::{fit_16_9, tile_border};
+use crate::ui::dialogs::{BibleDialog, SongEditor, TextDialog};
+
+const LIVE_RED: Color32 = Color32::from_rgb(220, 50, 50);
+
+enum ScheduleAction {
+    Select(usize),
+    GoLive(usize),
+    Move(usize, usize),
+    Remove(usize),
+    Edit(usize),
+}
+
+impl SongStreamerApp {
+    // ------------------------------------------------------------ top bar
+
+    pub fn top_bar(&mut self, ui: &mut egui::Ui) {
+        Panel::top("top_bar").show(ui, |ui| {
+            egui::MenuBar::new().ui(ui, |ui| {
+                ui.menu_button("Datei", |ui| self.file_menu(ui));
+                ui.menu_button("Lieder", |ui| {
+                    if ui.button("Neues Lied…").clicked() {
+                        self.editor = Some(SongEditor::new_song());
+                    }
+                    if ui.button("SongBeamer-Lieder importieren (.sng)…").clicked() {
+                        self.import_songs();
+                    }
+                    if ui.button("Liederordner neu einlesen").clicked() {
+                        self.rescan();
+                    }
+                });
+                ui.menu_button("Ausgabe", |ui| {
+                    if ui.button(if self.output_open { "Ausgabefenster schließen" } else { "Ausgabefenster öffnen" }).clicked() {
+                        self.output_open = !self.output_open;
+                        self.output_fullscreen = false;
+                    }
+                    if ui.button("Vollbild an/aus (F11)").clicked() {
+                        self.toggle_fullscreen();
+                    }
+                });
+                ui.menu_button("Extras", |ui| {
+                    if ui.button("Einstellungen…").clicked() {
+                        self.settings_open = true;
+                    }
+                    if ui.button("Tastenkürzel…").clicked() {
+                        self.help_open = true;
+                    }
+                });
+            });
+            ui.add_space(2.0);
+            ui.horizontal(|ui| {
+                let out_label = if self.output_open { "📺 Ausgabe: AN" } else { "📺 Ausgabe: AUS" };
+                if ui.selectable_label(self.output_open, out_label).on_hover_text("Ausgabefenster für den Beamer").clicked() {
+                    self.output_open = !self.output_open;
+                    self.output_fullscreen = false;
+                }
+                if ui.selectable_label(self.output_fullscreen, "⛶ Vollbild").on_hover_text("F11 – vorher Fenster auf den Beamer ziehen").clicked() {
+                    self.toggle_fullscreen();
+                }
+                ui.separator();
+                self.mode_buttons(ui);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let (text, color) = match self.presentation.mode {
+                        DisplayMode::Black => ("SCHWARZ", Color32::GRAY),
+                        DisplayMode::BackgroundOnly => ("TEXT AUS", Color32::from_rgb(230, 160, 40)),
+                        DisplayMode::Logo => ("LOGO", Color32::from_rgb(90, 150, 255)),
+                        DisplayMode::Normal if self.presentation.item.is_some() => ("● LIVE", LIVE_RED),
+                        DisplayMode::Normal => ("bereit", Color32::GRAY),
+                    };
+                    ui.label(RichText::new(text).strong().color(color).size(16.0));
+                });
+            });
+            ui.add_space(2.0);
+        });
+    }
+
+    fn mode_buttons(&mut self, ui: &mut egui::Ui) {
+        let p = &mut self.presentation;
+        for (mode, label, hint) in [
+            (DisplayMode::Black, "■ Schwarz", "B – alles schwarz"),
+            (DisplayMode::BackgroundOnly, "▭ Text aus", "T – nur Hintergrund"),
+            (DisplayMode::Logo, "★ Logo", "L – Logo/Begrüßung"),
+        ] {
+            if ui.selectable_label(p.mode == mode, label).on_hover_text(hint).clicked() {
+                p.toggle(mode);
+            }
+        }
+        if p.overlay.is_some() && ui.button("✖ Einblendung aus").clicked() {
+            p.overlay = None;
+        }
+    }
+
+    fn file_menu(&mut self, ui: &mut egui::Ui) {
+        if ui.button("Neuer Ablauf").clicked() {
+            if self.schedule_dirty {
+                self.confirm_new = true;
+            } else {
+                self.new_schedule();
+            }
+        }
+        if ui.button("Ablauf öffnen…").clicked()
+            && let Some(p) = rfd::FileDialog::new()
+                .add_filter("Ablaufplan", &["ssplan", "col"])
+                .set_directory(self.settings.plans_dir())
+                .pick_file()
+        {
+            self.open_schedule(&p);
+        }
+        if ui.button("Ablauf speichern").clicked() {
+            self.save_schedule(None);
+        }
+        if ui.button("Ablauf speichern unter…").clicked()
+            && let Some(p) = rfd::FileDialog::new()
+                .add_filter("SongStreamer-Ablauf", &["ssplan"])
+                .set_directory(self.settings.plans_dir())
+                .set_file_name("Gottesdienst.ssplan")
+                .save_file()
+        {
+            self.save_schedule(Some(p));
+        }
+        if ui.button("SongBeamer-Ablauf importieren (.col)…").clicked()
+            && let Some(p) = rfd::FileDialog::new().add_filter("SongBeamer-Ablauf", &["col"]).pick_file()
+        {
+            self.open_schedule(&p);
+        }
+        ui.separator();
+        if ui.button("Beenden").clicked() {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+
+    pub fn new_schedule(&mut self) {
+        self.schedule = Default::default();
+        self.schedule_path = None;
+        self.schedule_dirty = false;
+        self.presentation = Default::default();
+        self.selected = None;
+        self.rebuild_slides();
+    }
+
+    fn import_songs(&mut self) {
+        let Some(files) = rfd::FileDialog::new().add_filter("SongBeamer-Lied", &["sng"]).pick_files() else {
+            return;
+        };
+        let dir = self.settings.songs_dir();
+        let mut n = 0;
+        for f in files {
+            if let Some(name) = f.file_name()
+                && std::fs::copy(&f, dir.join(name)).is_ok()
+            {
+                n += 1;
+            }
+        }
+        self.rescan();
+        self.status = format!("{n} Lieder importiert. {}", self.library_status());
+    }
+
+    // ------------------------------------------------------------ status bar
+
+    pub fn status_bar(&mut self, ui: &mut egui::Ui) {
+        Panel::bottom("status_bar").show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(&self.status);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.weak("←/→ Folie · Strg+↑/↓ Element · 1–9 Strophe · R Refrain · B/T/L · Esc");
+                });
+            });
+        });
+    }
+
+    // ------------------------------------------------------------ schedule + library
+
+    pub fn schedule_panel(&mut self, ui: &mut egui::Ui) {
+        Panel::left("left_panel").resizable(true).default_size(310.0).min_size(240.0).show(ui, |ui| {
+            Panel::bottom("library_panel").resizable(true).default_size(380.0).min_size(150.0).show(ui, |ui| {
+                self.library_section(ui);
+            });
+            self.schedule_section(ui);
+        });
+    }
+
+    fn schedule_section(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.heading("Ablaufplan");
+            if self.schedule_dirty {
+                ui.weak("(geändert)");
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            if ui.small_button("+ Bibel").clicked() {
+                self.bible_dialog = Some(BibleDialog::new(self.settings.bible.clone()));
+            }
+            if ui.small_button("+ Text").clicked() {
+                self.text_dialog = Some(TextDialog::new(false));
+            }
+            if ui.small_button("+ Bild").clicked() {
+                self.pick_image();
+            }
+            if ui.small_button("+ Überschrift").clicked() {
+                self.text_dialog = Some(TextDialog::new(true));
+            }
+        });
+        ui.separator();
+
+        let mut action = None;
+        let n = self.schedule.items.len();
+        ScrollArea::vertical().id_salt("schedule_scroll").auto_shrink([false, false]).show(ui, |ui| {
+            if n == 0 {
+                ui.weak("Noch leer. Lieder unten suchen und mit + hinzufügen.");
+            }
+            for (i, item) in self.schedule.items.iter().enumerate() {
+                let is_live = self.presentation.item == Some(i);
+                let is_sel = self.selected == Some(i);
+                let error = self.slides.get(i).and_then(|r| r.as_ref().err());
+                let mut text = RichText::new(format!("{}  {}", item.icon(), item.title()));
+                if matches!(item, ScheduleItem::Header { .. }) {
+                    text = text.strong().color(Color32::from_rgb(150, 190, 255));
+                }
+                if error.is_some() {
+                    text = text.color(Color32::LIGHT_RED);
+                }
+                if is_live {
+                    text = text.strong();
+                }
+                let resp = ui
+                    .horizontal(|ui| {
+                        ui.label(RichText::new(if is_live { "●" } else { " " }).color(LIVE_RED));
+                        ui.add(egui::Button::selectable(is_sel, text).truncate())
+                    })
+                    .inner;
+                let resp = match error {
+                    Some(e) => resp.on_hover_text(e),
+                    None => resp,
+                };
+                if resp.clicked() {
+                    action = Some(ScheduleAction::Select(i));
+                }
+                if resp.double_clicked() {
+                    action = Some(ScheduleAction::GoLive(i));
+                }
+                resp.context_menu(|ui| {
+                    if ui.button("Live schalten").clicked() {
+                        action = Some(ScheduleAction::GoLive(i));
+                    }
+                    if ui.button("Bearbeiten").clicked() {
+                        action = Some(ScheduleAction::Edit(i));
+                    }
+                    if i > 0 && ui.button("Nach oben").clicked() {
+                        action = Some(ScheduleAction::Move(i, i - 1));
+                    }
+                    if i + 1 < n && ui.button("Nach unten").clicked() {
+                        action = Some(ScheduleAction::Move(i, i + 1));
+                    }
+                    if ui.button("Entfernen").clicked() {
+                        action = Some(ScheduleAction::Remove(i));
+                    }
+                });
+            }
+            if let Some(sel) = self.selected.filter(|s| *s < n) {
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    if ui.add_enabled(sel > 0, egui::Button::new("⬆")).on_hover_text("Nach oben").clicked() {
+                        action = Some(ScheduleAction::Move(sel, sel - 1));
+                    }
+                    if ui.add_enabled(sel + 1 < n, egui::Button::new("⬇")).on_hover_text("Nach unten").clicked() {
+                        action = Some(ScheduleAction::Move(sel, sel + 1));
+                    }
+                    if ui.button("Bearb.").on_hover_text("Bearbeiten").clicked() {
+                        action = Some(ScheduleAction::Edit(sel));
+                    }
+                    if ui.button("🗑").on_hover_text("Aus dem Ablauf entfernen").clicked() {
+                        action = Some(ScheduleAction::Remove(sel));
+                    }
+                });
+            }
+        });
+
+        match action {
+            Some(ScheduleAction::Select(i)) => self.selected = Some(i),
+            Some(ScheduleAction::GoLive(i)) => {
+                if self.slides_of(i).is_empty() {
+                    self.selected = Some(i);
+                } else {
+                    self.go_live(i, 0);
+                }
+            }
+            Some(ScheduleAction::Move(a, b)) => self.move_item(a, b),
+            Some(ScheduleAction::Remove(i)) => self.remove_item(i),
+            Some(ScheduleAction::Edit(i)) => self.edit_item(i),
+            None => {}
+        }
+    }
+
+    pub fn edit_item(&mut self, i: usize) {
+        self.selected = Some(i);
+        match self.schedule.items.get(i).cloned() {
+            Some(ScheduleItem::Song { path, .. }) => {
+                let song = self
+                    .library
+                    .get_by_path(&path)
+                    .cloned()
+                    .or_else(|| songstreamer_core::sng::load(&path).ok());
+                match song {
+                    Some(s) => self.editor = Some(SongEditor::from_song(s)),
+                    None => self.status = format!("Lied nicht gefunden: {}", path.display()),
+                }
+            }
+            Some(ScheduleItem::Text { title, body }) => {
+                let mut d = TextDialog::new(false);
+                d.title = title;
+                d.body = body;
+                d.edit_index = Some(i);
+                self.text_dialog = Some(d);
+            }
+            Some(ScheduleItem::Header { title }) => {
+                let mut d = TextDialog::new(true);
+                d.title = title;
+                d.edit_index = Some(i);
+                self.text_dialog = Some(d);
+            }
+            Some(ScheduleItem::Bible { reference, bible }) => {
+                let mut d = BibleDialog::new(Some(bible));
+                d.reference = reference;
+                d.edit_index = Some(i);
+                self.bible_dialog = Some(d);
+            }
+            Some(ScheduleItem::Image { .. }) => {
+                if let Some(path) = self.pick_image_path() {
+                    let title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    self.schedule.items[i] = ScheduleItem::Image { path, title };
+                    self.schedule_dirty = true;
+                    self.rebuild_slides();
+                }
+            }
+            None => {}
+        }
+    }
+
+    fn pick_image_path(&self) -> Option<std::path::PathBuf> {
+        rfd::FileDialog::new()
+            .add_filter("Bilder", &["jpg", "jpeg", "png", "bmp", "gif", "webp"])
+            .set_directory(self.settings.backgrounds_dir())
+            .pick_file()
+            .filter(|p| is_image_path(p))
+    }
+
+    fn pick_image(&mut self) {
+        if let Some(path) = self.pick_image_path() {
+            let title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            self.add_item(ScheduleItem::Image { path, title });
+        }
+    }
+
+    fn library_section(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.heading("Lieder");
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui.small_button("+ Neues Lied").clicked() {
+                    self.editor = Some(SongEditor::new_song());
+                }
+            });
+        });
+        ui.add(
+            egui::TextEdit::singleline(&mut self.search)
+                .hint_text("🔍 Titel oder Text suchen…")
+                .desired_width(f32::INFINITY),
+        );
+        let hits = self.library.search(&self.search);
+        ui.weak(format!("{} von {} Liedern", hits.len(), self.library.entries.len()));
+
+        let mut add = None;
+        let mut edit = None;
+        let lang = self.settings.main_language;
+        ScrollArea::vertical().id_salt("library_scroll").auto_shrink([false, false]).show(ui, |ui| {
+            for idx in hits {
+                let entry = &self.library.entries[idx];
+                ui.horizontal(|ui| {
+                    if ui.small_button("+").on_hover_text("Zum Ablauf hinzufügen").clicked() {
+                        add = Some(idx);
+                    }
+                    if ui.small_button("Bearb.").on_hover_text("Bearbeiten").clicked() {
+                        edit = Some(idx);
+                    }
+                    let resp = ui
+                        .add(egui::Label::new(entry.song.title_in(lang)).truncate().sense(Sense::click()))
+                        .on_hover_ui(|ui| {
+                            let preview: Vec<String> = entry
+                                .song
+                                .parts
+                                .first()
+                                .and_then(|p| p.slides.first())
+                                .map(|s| entry.song.display_lines(s, self.settings.main_language).primary)
+                                .unwrap_or_default();
+                            ui.strong(entry.song.title_in(lang));
+                            if entry.song.lang_count() >= 2 {
+                                ui.weak(entry.song.title_in(if lang == 1 { 2 } else { 1 }));
+                            }
+                            if let Some(a) = entry.song.author() {
+                                ui.weak(a);
+                            }
+                            ui.label(preview.join("\n"));
+                            ui.weak("Doppelklick: zum Ablauf hinzufügen");
+                        });
+                    if resp.double_clicked() {
+                        add = Some(idx);
+                    }
+                });
+            }
+        });
+        if let Some(idx) = add {
+            let song = &self.library.entries[idx].song;
+            if let Some(path) = song.path.clone() {
+                let title = song.title_in(self.settings.main_language);
+                self.add_item(ScheduleItem::Song { path, title });
+            }
+        }
+        if let Some(idx) = edit {
+            self.editor = Some(SongEditor::from_song(self.library.entries[idx].song.clone()));
+        }
+    }
+
+    // ------------------------------------------------------------ slide grid
+
+    pub fn slides_panel(&mut self, ui: &mut egui::Ui) {
+        egui::CentralPanel::default().show(ui, |ui| {
+            let Some(sel) = self.selected.filter(|s| *s < self.schedule.items.len()) else {
+                ui.add_space(40.0);
+                ui.vertical_centered(|ui| {
+                    ui.heading("Willkommen bei SongStreamer");
+                    ui.add_space(8.0);
+                    ui.label("1. Links unten ein Lied suchen und mit + in den Ablaufplan übernehmen.");
+                    ui.label("2. Element im Ablaufplan anklicken – hier erscheinen seine Folien.");
+                    ui.label("3. Folie anklicken = live. Weiter mit Pfeiltasten oder Leertaste.");
+                    ui.label("4. „📺 Ausgabe“ öffnen, Fenster auf den Beamer ziehen, F11 für Vollbild.");
+                });
+                return;
+            };
+            let item = self.schedule.items[sel].clone();
+            ui.horizontal(|ui| {
+                ui.heading(format!("{}  {}", item.icon(), item.title()));
+                if !matches!(item, ScheduleItem::Header { .. }) && ui.button("Bearbeiten").clicked() {
+                    self.edit_item(sel);
+                }
+            });
+            ui.separator();
+
+            let slides = match self.slides.get(sel) {
+                Some(Ok(s)) => s.clone(),
+                Some(Err(e)) => {
+                    ui.colored_label(Color32::LIGHT_RED, e);
+                    return;
+                }
+                None => return,
+            };
+            if slides.is_empty() {
+                ui.weak("Überschrift – keine Folien. Überschriften gliedern nur den Ablauf.");
+                return;
+            }
+
+            ui.horizontal(|ui| {
+                ui.weak("Kachelgröße");
+                ui.add(egui::Slider::new(&mut self.tile_width, 140.0..=420.0).show_value(false));
+            });
+            let ctx = ui.ctx().clone();
+            let tile_w = self.tile_width;
+            ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
+                    for (idx, slide) in slides.iter().enumerate() {
+                        let size = Vec2::new(tile_w, tile_w * 9.0 / 16.0 + 22.0);
+                        let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+                        if !ui.is_rect_visible(rect) {
+                            continue;
+                        }
+                        let thumb = egui::Rect::from_min_size(rect.min, vec2(tile_w, tile_w * 9.0 / 16.0));
+                        let painter = ui.painter().clone();
+                        self.paint_slide(&ctx, &painter, thumb, Some(slide));
+                        let live = self.presentation.item == Some(sel) && self.presentation.slide == idx;
+                        tile_border(&painter, thumb, live, resp.hovered());
+                        painter.text(
+                            egui::pos2(rect.left() + 2.0, thumb.bottom() + 4.0),
+                            egui::Align2::LEFT_TOP,
+                            format!("{}  {}", idx + 1, slide.label),
+                            egui::FontId::proportional(13.0),
+                            if live { LIVE_RED } else { ui.visuals().text_color() },
+                        );
+                        if resp.clicked() {
+                            self.go_live(sel, idx);
+                        }
+                    }
+                });
+            });
+        });
+    }
+
+    // ------------------------------------------------------------ live panel
+
+    pub fn live_panel(&mut self, ui: &mut egui::Ui) {
+        Panel::right("live_panel").resizable(true).default_size(380.0).min_size(280.0).show(ui, |ui| {
+            let ctx = ui.ctx().clone();
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                ui.heading(RichText::new("Live").color(LIVE_RED));
+                if let Some(s) = self.live_slide() {
+                    ui.label(&s.label);
+                }
+            });
+            let w = ui.available_width();
+            let (rect, _) = ui.allocate_exact_size(vec2(w, w * 9.0 / 16.0), Sense::hover());
+            let painter = ui.painter().clone();
+            painter.rect_filled(rect, 0.0, Color32::BLACK);
+            self.paint_live(&ctx, &painter, fit_16_9(rect));
+            tile_border(&painter, rect, self.presentation.item.is_some(), false);
+
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                let counts = self.slide_counts();
+                let adv = self.settings.auto_advance_item;
+                let bw = (ui.available_width() - 8.0) / 2.0;
+                if ui.add_sized([bw, 32.0], egui::Button::new("◀ Zurück")).clicked() {
+                    self.presentation.prev(&counts, adv);
+                    self.selected = self.presentation.item.or(self.selected);
+                }
+                if ui.add_sized([bw, 32.0], egui::Button::new("Weiter ▶")).clicked() {
+                    self.presentation.next(&counts, adv);
+                    self.selected = self.presentation.item.or(self.selected);
+                }
+            });
+
+            ui.add_space(8.0);
+            ui.label("Nächste Folie");
+            let nw = w * 0.6;
+            let (nrect, _) = ui.allocate_exact_size(vec2(nw, nw * 9.0 / 16.0), Sense::hover());
+            let next = self.next_slide().cloned();
+            match &next {
+                Some(s) => {
+                    self.paint_slide(&ctx, &painter, nrect, Some(s));
+                    ui.weak(&s.label);
+                }
+                None => {
+                    painter.rect_filled(nrect, 0.0, Color32::from_gray(25));
+                    painter.text(nrect.center(), egui::Align2::CENTER_CENTER, "Ende", egui::FontId::proportional(14.0), Color32::GRAY);
+                }
+            }
+            tile_border(&painter, nrect, false, false);
+
+            ui.add_space(10.0);
+            ui.separator();
+            ui.label(RichText::new("Einblendung").strong());
+            ui.add(
+                egui::TextEdit::multiline(&mut self.overlay_input)
+                    .hint_text("z. B. „Die Eltern von Max bitte in den Kinderraum“")
+                    .desired_rows(2)
+                    .desired_width(f32::INFINITY),
+            );
+            ui.horizontal(|ui| {
+                if ui.button("▶ Einblenden").clicked() {
+                    self.show_overlay();
+                }
+                if ui.add_enabled(self.presentation.overlay.is_some(), egui::Button::new("✖ Ausblenden")).clicked() {
+                    self.presentation.overlay = None;
+                }
+            });
+
+            ui.add_space(10.0);
+            ui.separator();
+            if !self.output_open {
+                ui.weak("Das Ausgabefenster ist geschlossen. Oben „📺 Ausgabe“ öffnen, auf den Beamer ziehen, dann F11 oder Doppelklick für Vollbild.");
+            }
+        });
+    }
+}

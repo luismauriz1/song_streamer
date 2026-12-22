@@ -1,0 +1,256 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Service schedule ("Ablaufplan"): own JSON format plus import of SongBeamer `.col` files.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::library::Library;
+use crate::{CoreError, Result};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum ScheduleItem {
+    Song { path: PathBuf, title: String },
+    Bible { reference: String, bible: PathBuf },
+    Image { path: PathBuf, title: String },
+    Text { title: String, body: String },
+    Header { title: String },
+}
+
+impl ScheduleItem {
+    pub fn title(&self) -> String {
+        match self {
+            ScheduleItem::Song { title, .. }
+            | ScheduleItem::Image { title, .. }
+            | ScheduleItem::Text { title, .. }
+            | ScheduleItem::Header { title } => title.clone(),
+            ScheduleItem::Bible { reference, .. } => reference.clone(),
+        }
+    }
+
+    pub fn icon(&self) -> &'static str {
+        match self {
+            ScheduleItem::Song { .. } => "♪",
+            ScheduleItem::Bible { .. } => "✝",
+            ScheduleItem::Image { .. } => "▣",
+            ScheduleItem::Text { .. } => "¶",
+            ScheduleItem::Header { .. } => "—",
+        }
+    }
+
+    pub fn is_presentable(&self) -> bool {
+        !matches!(self, ScheduleItem::Header { .. })
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Schedule {
+    pub version: u32,
+    pub items: Vec<ScheduleItem>,
+}
+
+impl Schedule {
+    pub fn load(path: &Path) -> Result<Schedule> {
+        let text = std::fs::read_to_string(path).map_err(|e| CoreError::io(path, e))?;
+        Ok(serde_json::from_str(&text)?)
+    }
+
+    pub fn save(&self, path: &Path) -> Result<()> {
+        let mut copy = self.clone();
+        copy.version = 1;
+        let text = serde_json::to_string_pretty(&copy)?;
+        std::fs::write(path, text).map_err(|e| CoreError::io(path, e))
+    }
+
+    pub fn move_item(&mut self, from: usize, to: usize) {
+        if from < self.items.len() && to < self.items.len() && from != to {
+            let item = self.items.remove(from);
+            self.items.insert(to, item);
+        }
+    }
+}
+
+const IMAGE_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "bmp", "gif", "webp", "tif", "tiff"];
+
+pub fn is_image_path(path: &Path) -> bool {
+    path.extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .is_some_and(|e| IMAGE_EXTENSIONS.contains(&e.as_str()))
+}
+
+/// Import a SongBeamer `.col` schedule. Songs are matched by file name in the library;
+/// unknown entries become headers so nothing is silently lost.
+pub fn import_col(text: &str, library: &Library) -> Schedule {
+    let mut schedule = Schedule { version: 1, items: Vec::new() };
+    for item in parse_col_items(text) {
+        let caption = item.caption.unwrap_or_default();
+        let entry = match item.file_name {
+            Some(file) => {
+                // Windows paths: use the last path segment.
+                let name = file.rsplit(['\\', '/']).next().unwrap_or(&file).to_string();
+                let path = PathBuf::from(&name);
+                let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase());
+                if ext.as_deref() == Some("sng") {
+                    match library.find_by_file_name(&name) {
+                        Some(song) => ScheduleItem::Song {
+                            path: song.path.clone().unwrap_or_default(),
+                            title: if caption.is_empty() { song.title() } else { caption },
+                        },
+                        None => ScheduleItem::Header {
+                            title: format!("{} (Lied fehlt: {name})", if caption.is_empty() { &name } else { &caption }),
+                        },
+                    }
+                } else if is_image_path(&path) {
+                    let full = PathBuf::from(file.replace('\\', "/"));
+                    ScheduleItem::Image {
+                        title: if caption.is_empty() { name } else { caption },
+                        path: full,
+                    }
+                } else {
+                    ScheduleItem::Header { title: if caption.is_empty() { name } else { caption } }
+                }
+            }
+            None => ScheduleItem::Header { title: caption },
+        };
+        schedule.items.push(entry);
+    }
+    schedule
+}
+
+#[derive(Debug, Default, PartialEq)]
+struct ColItem {
+    caption: Option<String>,
+    file_name: Option<String>,
+}
+
+fn parse_col_items(text: &str) -> Vec<ColItem> {
+    let mut items = Vec::new();
+    let mut current: Option<ColItem> = None;
+    // Values can continue on the next line when it ends with '+'.
+    let mut pending: Option<(String, String)> = None;
+
+    let finish_value = |key: &str, value: &str, current: &mut Option<ColItem>| {
+        if let Some(item) = current.as_mut() {
+            let v = parse_delphi_string(value);
+            match key.to_ascii_lowercase().as_str() {
+                "caption" => item.caption = Some(v),
+                "filename" => item.file_name = Some(v),
+                _ => {}
+            }
+        }
+    };
+
+    for raw in text.lines() {
+        let line = raw.trim();
+        if let Some((key, mut value)) = pending.take() {
+            value.push_str(line);
+            if line.ends_with('+') {
+                pending = Some((key, value));
+            } else {
+                finish_value(&key, &value, &mut current);
+            }
+            continue;
+        }
+        if line.eq_ignore_ascii_case("item") {
+            current = Some(ColItem::default());
+        } else if line.eq_ignore_ascii_case("end") || line.eq_ignore_ascii_case("end>") {
+            if let Some(item) = current.take() {
+                items.push(item);
+            }
+        } else if let Some((key, value)) = line.split_once(" = ") {
+            let key = key.trim().to_string();
+            let value = value.trim().to_string();
+            if value.ends_with('+') {
+                pending = Some((key, value));
+            } else {
+                finish_value(&key, &value, &mut current);
+            }
+        }
+    }
+    items
+}
+
+/// Decode a Delphi string expression: `'abc'`, `''` = quote, `#252` = char code, `+` joins.
+fn parse_delphi_string(expr: &str) -> String {
+    let mut out = String::new();
+    let chars: Vec<char> = expr.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        match chars[i] {
+            '\'' => {
+                i += 1;
+                while i < chars.len() {
+                    if chars[i] == '\'' {
+                        if chars.get(i + 1) == Some(&'\'') {
+                            out.push('\'');
+                            i += 2;
+                            continue;
+                        }
+                        i += 1;
+                        break;
+                    }
+                    out.push(chars[i]);
+                    i += 1;
+                }
+            }
+            '#' => {
+                i += 1;
+                let start = i;
+                while i < chars.len() && chars[i].is_ascii_digit() {
+                    i += 1;
+                }
+                let code: String = chars[start..i].iter().collect();
+                if let Some(c) = code.parse::<u32>().ok().and_then(char::from_u32) {
+                    out.push(c);
+                }
+            }
+            _ => i += 1,
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sng;
+
+    #[test]
+    fn decodes_delphi_strings() {
+        assert_eq!(parse_delphi_string("'Gr'#252'n'"), "Grün");
+        assert_eq!(parse_delphi_string("'It''s'"), "It's");
+        assert_eq!(parse_delphi_string("'ab' +"), "ab");
+        assert_eq!(parse_delphi_string("#8364"), "€");
+    }
+
+    const COL: &str = "object AblaufPlanItems: TAblaufPlanItems\r\n  items = <\r\n    item\r\n      Caption = 'Begr'#252#223'ung'\r\n      Color = clBlue\r\n    end\r\n    item\r\n      Caption = 'Mein Lied'\r\n      FileName = 'C:\\Lieder\\mein lied.sng'\r\n    end\r\n    item\r\n      Caption = 'Sehr langer ' +\r\n        'Titel'\r\n      FileName = 'Fehlt.sng'\r\n    end\r\n    item\r\n      FileName = 'Bilder\\Logo.png'\r\n    end>\r\nend\r\n";
+
+    #[test]
+    fn imports_col() {
+        let mut lib = Library::default();
+        let mut song = sng::parse_str("#Title=Mein Lied\n---\nText\n");
+        song.path = Some(PathBuf::from("/x/Mein Lied.sng"));
+        lib.upsert(song);
+        let s = import_col(COL, &lib);
+        assert_eq!(s.items.len(), 4);
+        assert_eq!(s.items[0], ScheduleItem::Header { title: "Begrüßung".into() });
+        assert!(matches!(&s.items[1], ScheduleItem::Song { title, .. } if title == "Mein Lied"));
+        assert!(matches!(&s.items[2], ScheduleItem::Header { title } if title.starts_with("Sehr langer Titel")));
+        assert!(matches!(&s.items[3], ScheduleItem::Image { title, .. } if title == "Logo.png"));
+    }
+
+    #[test]
+    fn json_round_trip() {
+        let s = Schedule {
+            version: 1,
+            items: vec![
+                ScheduleItem::Header { title: "Anfang".into() },
+                ScheduleItem::Text { title: "Info".into(), body: "a\n\nb".into() },
+            ],
+        };
+        let json = serde_json::to_string(&s).unwrap();
+        assert!(json.contains("\"type\":\"header\""));
+        assert_eq!(serde_json::from_str::<Schedule>(&json).unwrap(), s);
+    }
+}

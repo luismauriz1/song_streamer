@@ -1,0 +1,226 @@
+# SongStreamer – Technisches Design
+
+Baut auf [01_KONZEPT.md](01_KONZEPT.md) auf.
+
+## 1. Technologiewahl
+
+| Bereich | Wahl | Begründung |
+|---|---|---|
+| Sprache | Rust (Edition 2024) | schnell, sicher, ein Binary pro Plattform |
+| GUI | `eframe`/`egui` 0.38 | plattformübergreifend, **mehrere Fenster (Viewports)** im selben Prozess, GPU-Rendering, einfache eigene Zeichenroutinen |
+| Kodierung | `encoding_rs` | Windows-1252-`.sng`-Dateien |
+| XML | `quick-xml` | Zefania-Bibeln |
+| Bilder | `image` | Hintergründe, Bildfolien |
+| Persistenz | `serde` + `serde_json` | Einstellungen, Ablaufplan |
+| Dateidialoge | `rfd` | native Dialoge |
+| Pfade | `directories` | Konfig-/Dokumentordner pro Betriebssystem |
+| Fehler | `thiserror` (Kern), `anyhow` (App) | |
+
+## 2. Architektur
+
+Cargo-Workspace mit zwei Crates. Der Kern hat **keine GUI-Abhängigkeit**, damit er voll testbar ist.
+
+```
+song_streamer/
+├── Cargo.toml                    (Workspace)
+├── crates/
+│   ├── core/  (songstreamer-core)
+│   │   └── src/
+│   │       ├── song.rs           Datenmodell Lied, Teil, Folie
+│   │       ├── sng.rs            .sng lesen/schreiben (SongBeamer-Format)
+│   │       ├── library.rs        Liederordner scannen, Volltextsuche
+│   │       ├── bible.rs          Zefania-XML, Bücher, Stellenangaben
+│   │       ├── schedule.rs       Ablaufplan (JSON) + .col-Import
+│   │       ├── slides.rs         Element → Liste darstellbarer Folien
+│   │       ├── presentation.rs   Live-Zustand, Navigation, Modi
+│   │       └── settings.rs       Theme & Einstellungen
+│   └── app/   (songstreamer, Binary)
+│       └── src/
+│           ├── main.rs           Start, Fenster
+│           ├── app.rs            Zustand, Tastatur, Fensteraufbau
+│           ├── render.rs         EIN Renderer für Vorschau, Thumbnails und Beamer
+│           ├── textures.rs       Bild-Cache (Pfad → GPU-Textur)
+│           └── ui/               Panels: Ablauf, Bibliothek, Folien, Live, Editor, Bibel, Einstellungen
+├── assets/                       Beispiellieder, Demo-Bibel
+└── docs/
+```
+
+### Datenfluss
+
+```
+ .sng/.xml/.ssplan ──▶ core (Parser) ──▶ Song / Bible / Schedule
+                                              │
+                                   slides::build(item) ──▶ Vec<SlideContent>
+                                              │
+ Tastatur/Maus ──▶ Presentation (Live-Zustand: Element, Folie, Modus, Einblendung)
+                                              │
+                                   RenderFrame (was ist sichtbar?)
+                                   ┌──────────┴──────────┐
+                          render::paint (Vorschau)   render::paint (Beamer-Viewport)
+```
+
+Die App läuft in **einem Thread**. Das Ausgabefenster ist ein egui-*immediate viewport*: Es teilt sich
+den Zustand ohne Locks mit dem Hauptfenster und wird im selben Frame gezeichnet. So zeigen Vorschau und
+Beamer immer denselben Zustand.
+
+## 3. Datenmodell (core)
+
+```rust
+struct Song {
+    path: Option<PathBuf>,
+    headers: Vec<(String, String)>,   // alle #Key=Value in Originalreihenfolge (Round-Trip!)
+    parts: Vec<SongPart>,
+    encoding: SngEncoding,            // Utf8Bom | Utf8 | Windows1252
+}
+// Bequeme Zugriffe: title(), author(), copyright(), ccli(), verse_order(), lang_count()
+
+struct SongPart { label: String, slides: Vec<SongSlide> }   // „Strophe 1“, „Refrain“ …
+struct SongSlide { lines: Vec<String> }                     // Rohzeilen inkl. Übersetzungszeilen
+
+enum ScheduleItem {
+    Song   { path: PathBuf, title: String },
+    Bible  { reference: String, translation: PathBuf },
+    Image  { path: PathBuf, title: String },
+    Text   { title: String, body: String },      // freie Textfolien, \n\n = neue Folie
+    Header { title: String },                    // Überschrift/Trenner, nicht präsentierbar
+}
+
+struct SlideContent {                // Ergebnis von slides::build – GUI-unabhängig
+    label: String,                   // „Strophe 1“, „Joh 3,16“
+    kind: SlideKind,                 // Text { lines, translation } | Image(path) | Empty
+    footer: Option<String>,          // „Titel – Autor © … CCLI 123“
+    background: Option<PathBuf>,     // Lied-spezifischer Hintergrund
+}
+
+struct Presentation {
+    item: Option<usize>, slide: usize,       // was ist LIVE
+    mode: Normal | Black | BackgroundOnly | Logo,
+    overlay: Option<String>,                 // Einblendung
+    changed_at: Instant, previous: Option<RenderFrame>   // Überblendung
+}
+```
+
+## 4. Dateiformate
+
+### 4.1 `.sng` (SongBeamer-kompatibel)
+
+```
+#LangCount=2
+#Title=Großer Gott, wir loben dich
+#Author=Ignaz Franz
+#(c)=Public Domain
+#VerseOrder=Strophe 1,Strophe 2
+---
+Strophe 1
+#1 Großer Gott, wir loben dich,
+#2 Holy God, we praise thy name,
+#12
+--A
+Strophe 1
+#1 Herr, wir preisen deine Stärke.
+---
+Strophe 2
+…
+```
+
+Regeln:
+- Kopfzeilen `#Key=Value` bis zur ersten Trennzeile.
+- `---` beginnt einen neuen **Teil**. Ist seine erste Zeile eine bekannte Teilbezeichnung
+  (Vers/Verse/Strophe/Refrain/Chorus/Bridge/Pre-Chorus/Intro/Outro/Coda/Misc/Teil/…, optional mit
+  Nummer oder Buchstabe), wird sie zum Namen des Teils.
+- `--` (auch mit Zusatz wie `--A`) = neue Folie innerhalb desselben Teils. Steht danach der Teilname
+  erneut, wird er als Wiederholung erkannt und beim Speichern wieder geschrieben.
+- Sprachen (geprüft an einer echten SongBeamer-4.20-Datei): Präfix `#1 ` = Sprache 1, `#2 ` = Sprache 2,
+  `#12` = beide Sprachen (z. B. Leerzeile). Zeilen ohne Präfix zählen als Sprache 1. Fehlen Präfixe ganz
+  und ist `#LangCount=2`, wechseln sich die Zeilen ab. Welche Sprache Haupttext ist, legt die Einstellung
+  „Haupttext zweisprachiger Lieder“ fest. `#TitleLang2` liefert den Titel in Sprache 2.
+- Fußzeile: Titel, Autor, `#Translation` (Übersetzer), `#(c)` und `#NatCopyright`, CCLI-Nummer.
+- Formatierungs-Tags wie `<b>`, `<i>`, `<color=…>` werden für die Anzeige entfernt, bleiben in der Datei.
+- Unbekannte Kopfzeilen (z. B. `#Chords`) bleiben beim Speichern erhalten.
+- Kodierung: BOM → UTF-8; gültiges UTF-8 → UTF-8; sonst Windows-1252. Gespeichert wird in der
+  ursprünglichen Kodierung. Neue Lieder werden als UTF-8 mit BOM gespeichert.
+
+### 4.2 `.col` (SongBeamer-Ablaufplan, nur Import)
+
+Delphi-Objektnotation:
+```
+object AblaufPlanItems: TAblaufPlanItems
+  items = <
+    item
+      Caption = 'Gr'#252'n'      ← Delphi-Strings: '…', '' = ', #252 = Zeichencode, + verbindet
+      FileName = 'Lieder\Lied.sng'
+    end>
+end
+```
+Zuordnung: `.sng` → Lied (über den Dateinamen in der Bibliothek gesucht), Bildendung → Bild,
+sonst → Überschrift.
+
+### 4.3 `.ssplan` (eigener Ablaufplan)
+
+JSON: `{ "version": 1, "items": [ { "type": "song", "path": "…", "title": "…" }, … ] }`
+
+### 4.4 Zefania-XML (Bibel)
+
+`XMLBIBLE[biblename] > BIBLEBOOK[bnumber,bname,bsname] > CHAPTER[cnumber] > VERS[vnumber]`.
+Bücher werden über die Nummer 1–66 erkannt. Eine eingebaute Tabelle deutscher und englischer
+Namen/Abkürzungen erlaubt `Joh`, `Johannes`, `John`, `1Kor`, `1. Kor`, `Ps`, `Psalm` …
+
+Stellenangaben: `Buch Kapitel[,|:Vers[-Vers]]`, auch `Buch Kapitel,Vers-Kapitel,Vers` über Kapitelgrenzen.
+Aufteilung auf Folien: höchstens ~350 Zeichen pro Folie, Verse werden nicht zerteilt.
+
+## 5. Rendering
+
+`render::paint(painter, rect, frame, theme, textures)` zeichnet ein 16:9-Bild in jedes Rechteck:
+
+1. Hintergrund: Farbe → Bild (cover-skaliert)
+2. Modus Black → alles schwarz; BackgroundOnly → nur Hintergrund; Logo → Logobild/Titel
+3. Text: Basisgröße als Anteil der Höhe (Vorschau und Beamer sehen proportional gleich aus).
+   Schrift wird verkleinert, bis Text **und** Übersetzung in den Bereich passen (binäre Suche über
+   die Galley-Höhe). Kontur durch 8-fach versetztes Zeichnen, danach Schatten.
+4. Fußzeile (Copyright) unten links, klein
+5. Einblendung: halbtransparenter Balken unten
+6. Überblendung: altes Bild mit Deckkraft `1-t`, neues mit `t` (t über 250 ms)
+
+## 6. Benutzeroberfläche
+
+- Oben: Menüleiste + Live-Werkzeugleiste (Ausgabe an/aus, Vollbild, Schwarz, Text aus, Logo)
+- Links: Ablaufplan (oben), Liedersuche (unten)
+- Mitte: Folien des gewählten Elements als Kacheln. Klick = live. Die Live-Folie ist rot umrandet.
+- Rechts: Live-Bild, nächste Folie, Einblendungsfeld
+- Dialoge: Liededitor, Bibelstelle einfügen, Einstellungen
+
+### Tastenbelegung (wenn kein Textfeld aktiv ist)
+
+| Taste | Aktion |
+|---|---|
+| → / ↓ / Bild↓ / Leertaste | nächste Folie (am Ende: nächstes Element) |
+| ← / ↑ / Bild↑ | vorherige Folie |
+| Pos1 / Ende | erste / letzte Folie |
+| Strg+↓ / Strg+↑ | nächstes / vorheriges Ablaufplan-Element |
+| `1`–`9` | Strophe n des aktuellen Liedes |
+| `R` | Refrain/Chorus |
+| `B` | Schwarz an/aus |
+| `T` | Text aus (nur Hintergrund) an/aus |
+| `L` | Logo an/aus |
+| `Esc` | alles zurück auf Normal, Einblendung aus |
+| `F11` | Vollbild des Ausgabefensters |
+
+## 7. Einstellungen und Speicherorte
+
+- Konfiguration: `<config_dir>/songstreamer/settings.json` (macOS: `~/Library/Application Support/…`)
+- Daten (Standard, änderbar): `~/Documents/SongStreamer/{Songs,Bibles,Backgrounds,Plans}`
+- Beim ersten Start werden die Ordner angelegt und Beispiellieder und die Demo-Bibel hineinkopiert.
+
+## 8. Fehlerbehandlung
+
+- Kern liefert `Result<_, CoreError>`. Fehlerhafte Lieder landen in `Library::errors` und werden in
+  der Statusleiste gemeldet.
+- Die GUI zeigt Fehler als Hinweis (Toast/Statuszeile). Ein Fehler beendet nie die laufende Präsentation.
+
+## 9. Tests
+
+- `sng`: Parsen (Teile, `--`, Übersetzung beider Varianten, Tags), Kodierung, Round-Trip
+- `col`: Delphi-Strings (`''`, `#252`, `+`-Verkettung)
+- `bible`: Buchnamen, Stellenparser, Zefania-Parsing, Folienaufteilung
+- `presentation`: Navigation über Elementgrenzen, Modi
+- `slides`: Strophenfolge, Fußzeile auf erster Folie

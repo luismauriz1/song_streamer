@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kleiner Auszug aus der gemeinfreien Lutherbibel 1912 zum Ausprobieren.
+     Vollständige Bibeln im Zefania-XML-Format gibt es kostenlos im Zefania-Projekt
+     (sourceforge.net/projects/zefania-sharp); einfach in den Ordner "Bibles" legen. -->
+<XMLBIBLE biblename="Demo-Bibel (Auszug Luther 1912)">
+  <BIBLEBOOK bnumber="19" bname="Psalm" bsname="Ps">
+    <CHAPTER cnumber="23">
+      <VERS vnumber="1">Ein Psalm Davids. Der HERR ist mein Hirte; mir wird nichts mangeln.</VERS>
+      <VERS vnumber="2">Er weidet mich auf einer grünen Aue und führet mich zum frischen Wasser.</VERS>
+      <VERS vnumber="3">Er erquicket meine Seele; er führet mich auf rechter Straße um seines Namens willen.</VERS>
+      <VERS vnumber="4">Und ob ich schon wanderte im finstern Tal, fürchte ich kein Unglück; denn du bist bei mir, dein Stecken und Stab trösten mich.</VERS>
+      <VERS vnumber="5">Du bereitest vor mir einen Tisch im Angesicht meiner Feinde. Du salbest mein Haupt mit Öl und schenkest mir voll ein.</VERS>
+      <VERS vnumber="6">Gutes und Barmherzigkeit werden mir folgen mein Leben lang, und ich werde bleiben im Hause des HERRN immerdar.</VERS>
+    </CHAPTER>
+  </BIBLEBOOK>
+  <BIBLEBOOK bnumber="43" bname="Johannes" bsname="Joh">
+    <CHAPTER cnumber="3">
+      <VERS vnumber="16">Also hat Gott die Welt geliebt, daß er seinen eingebornen Sohn gab, auf daß alle, die an ihn glauben, nicht verloren werden, sondern das ewige Leben haben.</VERS>
+      <VERS vnumber="17">Denn Gott hat seinen Sohn nicht gesandt in die Welt, daß er die Welt richte, sondern daß die Welt durch ihn selig werde.</VERS>
+    </CHAPTER>
+  </BIBLEBOOK>
+</XMLBIBLE>

@@ -1,0 +1,14 @@
+[package]
+name = "songstreamer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Präsentationssoftware für Gottesdienste (Liedtexte, Bibel, Bilder)"
+
+[dependencies]
+songstreamer-core = { path = "../core" }
+egui = "0.38"
+eframe = { version = "0.38", features = ["persistence"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "bmp", "gif", "webp"] }
+rfd = "0.18"
+directories = "6"

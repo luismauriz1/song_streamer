@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Turns schedule items into a flat list of displayable slides.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use crate::bible::{self, Bible};
+use crate::library::Library;
+use crate::schedule::ScheduleItem;
+use crate::settings::Settings;
+use crate::sng;
+use crate::song::Song;
+use crate::{CoreError, Result};
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum SlideKind {
+    Text { primary: Vec<String>, translation: Vec<String> },
+    Image(PathBuf),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SlideContent {
+    /// Short label for the slide tile, e.g. "Strophe 1" or "Johannes 3,16".
+    pub label: String,
+    /// Song part name ("" for non-songs); used for jump keys.
+    pub part: String,
+    pub kind: SlideKind,
+    /// Copyright line, shown on the first slide of a song.
+    pub footer: Option<String>,
+    /// Item-specific background that overrides the theme.
+    pub background: Option<PathBuf>,
+}
+
+/// Lazily loaded bibles, keyed by file path.
+#[derive(Default)]
+pub struct BibleCache {
+    bibles: HashMap<PathBuf, Bible>,
+}
+
+impl BibleCache {
+    pub fn get(&mut self, path: &Path) -> Result<&Bible> {
+        if !self.bibles.contains_key(path) {
+            let bible = Bible::load(path)?;
+            self.bibles.insert(path.to_path_buf(), bible);
+        }
+        Ok(&self.bibles[path])
+    }
+}
+
+pub struct Sources<'a> {
+    pub library: &'a Library,
+    pub bibles: &'a mut BibleCache,
+    pub settings: &'a Settings,
+}
+
+pub fn build(item: &ScheduleItem, src: &mut Sources) -> Result<Vec<SlideContent>> {
+    match item {
+        ScheduleItem::Song { path, .. } => {
+            let loaded;
+            let song = match src.library.get_by_path(path) {
+                Some(s) => s,
+                None => {
+                    loaded = sng::load(path)?;
+                    &loaded
+                }
+            };
+            Ok(song_slides(song, src.settings))
+        }
+        ScheduleItem::Bible { reference, bible } => {
+            let r = bible::parse_reference(reference)?;
+            let b = src.bibles.get(bible)?;
+            let verses = b.lookup(&r)?;
+            let name = b.name.clone();
+            Ok(bible::split_into_slides(r.book, &verses, src.settings.bible_slide_chars)
+                .into_iter()
+                .map(|s| SlideContent {
+                    label: s.label.clone(),
+                    part: String::new(),
+                    kind: SlideKind::Text { primary: vec![s.text], translation: vec![] },
+                    footer: Some(format!("{} ({name})", s.label)),
+                    background: None,
+                })
+                .collect())
+        }
+        ScheduleItem::Image { path, title } => {
+            if !path.exists() {
+                return Err(CoreError::format(title.clone(), format!("Bild fehlt: {}", path.display())));
+            }
+            Ok(vec![SlideContent {
+                label: title.clone(),
+                part: String::new(),
+                kind: SlideKind::Image(path.clone()),
+                footer: None,
+                background: None,
+            }])
+        }
+        ScheduleItem::Text { title, body } => Ok(text_slides(title, body)),
+        ScheduleItem::Header { .. } => Ok(Vec::new()),
+    }
+}
+
+/// Copyright line: "Titel · Autor · © … · CCLI-Liednummer …".
+pub fn song_footer(song: &Song, main_language: u8) -> String {
+    let main = song.title_in(main_language);
+    let other = song.title_in(if main_language == 1 { 2 } else { 1 });
+    let mut parts = vec![if song.lang_count() >= 2 && other != main { format!("{main} ({other})") } else { main }];
+    if let Some(a) = song.author() {
+        parts.push(a.trim().to_string());
+    }
+    if let Some(t) = song.header("Translation").filter(|t| !t.trim().is_empty()) {
+        parts.push(format!("Übers.: {}", t.trim()));
+    }
+    let nat = song.header("NatCopyright").map(str::trim).filter(|c| !c.is_empty());
+    match (song.copyright().map(str::trim), nat) {
+        (Some(c), Some(n)) => parts.push(format!("© {c}, dt. © {n}")),
+        (Some(c), None) => parts.push(format!("© {c}")),
+        (None, Some(n)) => parts.push(format!("© {n}")),
+        (None, None) => {}
+    }
+    if let Some(n) = song.ccli() {
+        parts.push(format!("CCLI-Liednummer {}", n.trim()));
+    }
+    parts.join(" · ")
+}
+
+pub fn song_slides(song: &Song, settings: &Settings) -> Vec<SlideContent> {
+    let background = song
+        .header("BackgroundImage")
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| settings.resolve(s.trim()))
+        .filter(|p| p.exists());
+    let footer = song_footer(song, settings.main_language);
+    let mut out = Vec::new();
+    for (pi, part) in song.ordered_parts().into_iter().enumerate() {
+        let n = part.slides.len();
+        for (si, slide) in part.slides.iter().enumerate() {
+            let d = song.display_lines(slide, settings.main_language);
+            let base = if part.label.is_empty() { format!("Teil {}", pi + 1) } else { part.label.clone() };
+            let label = if n > 1 { format!("{base} ({}/{n})", si + 1) } else { base };
+            out.push(SlideContent {
+                label,
+                part: part.label.clone(),
+                kind: SlideKind::Text {
+                    primary: d.primary,
+                    translation: if settings.show_translation { d.translation } else { vec![] },
+                },
+                footer: None,
+                background: background.clone(),
+            });
+        }
+    }
+    if let Some(first) = out.first_mut() {
+        first.footer = Some(footer);
+    }
+    out
+}
+
+/// Free text: blank lines separate slides.
+pub fn text_slides(title: &str, body: &str) -> Vec<SlideContent> {
+    let chunks: Vec<Vec<String>> = body
+        .replace("\r\n", "\n")
+        .split("\n\n")
+        .map(|c| c.lines().map(str::to_string).collect::<Vec<_>>())
+        .filter(|c| c.iter().any(|l| !l.trim().is_empty()))
+        .collect();
+    let n = chunks.len();
+    chunks
+        .into_iter()
+        .enumerate()
+        .map(|(i, lines)| SlideContent {
+            label: if n > 1 { format!("{title} ({}/{n})", i + 1) } else { title.to_string() },
+            part: String::new(),
+            kind: SlideKind::Text { primary: lines, translation: vec![] },
+            footer: None,
+            background: None,
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn song_slides_follow_order_and_footer() {
+        let song = sng::parse_str(
+            "#Title=T\n#Author=A\n#CCLI=42\n#VerseOrder=Refrain,Strophe 1,Refrain\n---\nStrophe 1\na\n--\nb\n---\nRefrain\nr\n",
+        );
+        let slides = song_slides(&song, &Settings::default());
+        let labels: Vec<_> = slides.iter().map(|s| s.label.as_str()).collect();
+        assert_eq!(labels, vec!["Refrain", "Strophe 1 (1/2)", "Strophe 1 (2/2)", "Refrain"]);
+        assert_eq!(slides[0].footer.as_deref(), Some("T · A · CCLI-Liednummer 42"));
+        assert!(slides[1].footer.is_none());
+    }
+
+    #[test]
+    fn text_splits_on_blank_lines() {
+        let s = text_slides("Info", "Zeile 1\nZeile 2\n\n\nZweite Folie\n");
+        assert_eq!(s.len(), 2);
+        assert_eq!(s[1].label, "Info (2/2)");
+    }
+}

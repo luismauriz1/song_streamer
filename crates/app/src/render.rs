@@ -1,0 +1,282 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The one renderer used for thumbnails, previews and the projector output,
+//! so what the operator sees matches the projection exactly.
+
+use egui::text::{LayoutJob, TextFormat};
+use egui::{Align, Align2, Color32, Context, FontId, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2, pos2, vec2};
+use songstreamer_core::presentation::DisplayMode;
+use songstreamer_core::settings::{HAlign, Theme, VAlign};
+use songstreamer_core::slides::{SlideContent, SlideKind};
+
+use crate::textures::TextureCache;
+
+/// Everything that is visible on the output (except the overlay, which is not cross-faded).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Scene {
+    pub slide: Option<SlideContent>,
+    pub mode: DisplayMode,
+}
+
+/// Reference height: theme sizes are given for a 1080 px high output.
+const REF_HEIGHT: f32 = 1080.0;
+
+pub fn rgb(c: [u8; 3]) -> Color32 {
+    Color32::from_rgb(c[0], c[1], c[2])
+}
+
+/// Largest 16:9 rect that fits into `outer`, centered.
+pub fn fit_16_9(outer: Rect) -> Rect {
+    let w = outer.width().min(outer.height() * 16.0 / 9.0);
+    Rect::from_center_size(outer.center(), vec2(w, w * 9.0 / 16.0))
+}
+
+pub struct Renderer<'a> {
+    pub ctx: &'a Context,
+    pub theme: &'a Theme,
+    pub textures: &'a mut TextureCache,
+}
+
+impl Renderer<'_> {
+    /// Paint a scene into `rect` with the given opacity (used for cross-fades).
+    pub fn paint_scene(&mut self, painter: &Painter, rect: Rect, scene: &Scene, opacity: f32) {
+        let mut painter = painter.with_clip_rect(rect.intersect(painter.clip_rect()));
+        painter.multiply_opacity(opacity);
+        let scale = rect.height() / REF_HEIGHT;
+
+        if scene.mode == DisplayMode::Black {
+            painter.rect_filled(rect, 0.0, Color32::BLACK);
+            return;
+        }
+
+        // Image slides replace the background entirely.
+        if scene.mode == DisplayMode::Normal
+            && let Some(SlideContent { kind: SlideKind::Image(path), .. }) = &scene.slide
+        {
+            painter.rect_filled(rect, 0.0, Color32::BLACK);
+            self.paint_image(&painter, rect, path, false);
+            return;
+        }
+
+        self.paint_background(&painter, rect, scene.slide.as_ref());
+
+        match scene.mode {
+            DisplayMode::Logo => self.paint_logo(&painter, rect, scale),
+            DisplayMode::BackgroundOnly | DisplayMode::Black => {}
+            DisplayMode::Normal => {
+                if let Some(slide) = &scene.slide {
+                    if let SlideKind::Text { primary, translation } = &slide.kind {
+                        let footer_space = if slide.footer.is_some() && self.theme.show_footer {
+                            60.0 * scale
+                        } else {
+                            0.0
+                        };
+                        self.paint_text(&painter, rect, primary, translation, scale, footer_space);
+                    }
+                    if self.theme.show_footer
+                        && let Some(footer) = &slide.footer
+                    {
+                        self.paint_footer(&painter, rect, footer, scale);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The "Einblendung": a translucent band at the bottom.
+    pub fn paint_overlay(&self, painter: &Painter, rect: Rect, text: &str) {
+        let scale = rect.height() / REF_HEIGHT;
+        let font = FontId::proportional(46.0 * scale);
+        let galley = painter.layout(text.to_string(), font, Color32::WHITE, rect.width() * 0.9);
+        let pad = 24.0 * scale;
+        let band_h = galley.size().y + 2.0 * pad;
+        let band = Rect::from_min_max(pos2(rect.left(), rect.bottom() - band_h), rect.max);
+        painter.rect_filled(band, 0.0, Color32::from_black_alpha(240));
+        painter.line_segment(
+            [band.left_top(), band.right_top()],
+            Stroke::new((4.0 * scale).max(1.0), Color32::from_rgb(220, 60, 60)),
+        );
+        let pos = pos2(band.center().x - galley.size().x / 2.0, band.top() + pad);
+        painter.galley(pos, galley, Color32::WHITE);
+    }
+
+    fn paint_background(&mut self, painter: &Painter, rect: Rect, slide: Option<&SlideContent>) {
+        painter.rect_filled(rect, 0.0, rgb(self.theme.background_color));
+        let image = slide
+            .and_then(|s| s.background.clone())
+            .or_else(|| self.theme.background_image.clone());
+        if let Some(path) = image {
+            self.paint_image(painter, rect, &path, true);
+        }
+    }
+
+    /// Draw an image either covering the rect (cropped) or contained in it (letterboxed).
+    fn paint_image(&mut self, painter: &Painter, rect: Rect, path: &std::path::Path, cover: bool) {
+        let Some(tex) = self.textures.get(self.ctx, path) else {
+            painter.text(
+                rect.center(),
+                Align2::CENTER_CENTER,
+                "Bild nicht gefunden",
+                FontId::proportional((rect.height() / 20.0).max(8.0)),
+                Color32::LIGHT_RED,
+            );
+            return;
+        };
+        let size = tex.resolution_vec2();
+        let (img_aspect, rect_aspect) = (size.x / size.y, rect.width() / rect.height());
+        let full_uv = Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0));
+        if cover {
+            let uv = if img_aspect > rect_aspect {
+                let w = rect_aspect / img_aspect;
+                Rect::from_min_max(pos2(0.5 - w / 2.0, 0.0), pos2(0.5 + w / 2.0, 1.0))
+            } else {
+                let h = img_aspect / rect_aspect;
+                Rect::from_min_max(pos2(0.0, 0.5 - h / 2.0), pos2(1.0, 0.5 + h / 2.0))
+            };
+            painter.image(tex.id(), rect, uv, Color32::WHITE);
+        } else {
+            let scale = (rect.width() / size.x).min(rect.height() / size.y);
+            let target = Rect::from_center_size(rect.center(), size * scale);
+            painter.image(tex.id(), target, full_uv, Color32::WHITE);
+        }
+    }
+
+    fn paint_logo(&mut self, painter: &Painter, rect: Rect, scale: f32) {
+        if let Some(path) = self.theme.logo_image.clone() {
+            let area = Rect::from_center_size(rect.center(), rect.size() * 0.6);
+            self.paint_image(painter, area, &path, false);
+        } else if !self.theme.logo_text.trim().is_empty() {
+            let lines = vec![self.theme.logo_text.clone()];
+            self.paint_text(painter, rect, &lines, &[], scale * 1.2, 0.0);
+        }
+    }
+
+    fn text_job(&self, primary: &[String], translation: &[String], size: f32, width: f32) -> LayoutJob {
+        let mut job = LayoutJob::default();
+        job.wrap.max_width = width;
+        job.halign = match self.theme.h_align {
+            HAlign::Left => Align::LEFT,
+            HAlign::Center => Align::Center,
+        };
+        let main = TextFormat {
+            font_id: FontId::proportional(size),
+            color: rgb(self.theme.text_color),
+            line_height: Some(size * 1.18),
+            ..Default::default()
+        };
+        let tsize = size * self.theme.translation_scale;
+        let trans = TextFormat {
+            font_id: FontId::proportional(tsize),
+            color: rgb(self.theme.translation_color),
+            line_height: Some(tsize * 1.25),
+            ..Default::default()
+        };
+        let mut first = true;
+        let mut push = |job: &mut LayoutJob, text: &str, fmt: &TextFormat| {
+            if !first {
+                job.append("\n", 0.0, fmt.clone());
+            }
+            first = false;
+            job.append(text, 0.0, fmt.clone());
+        };
+        if !translation.is_empty() && translation.len() == primary.len() {
+            // Same number of lines: show each translation directly below its line.
+            for (p, t) in primary.iter().zip(translation) {
+                push(&mut job, p, &main);
+                push(&mut job, t, &trans);
+            }
+        } else {
+            for p in primary {
+                push(&mut job, p, &main);
+            }
+            if !translation.is_empty() {
+                push(&mut job, "", &trans);
+                for t in translation {
+                    push(&mut job, t, &trans);
+                }
+            }
+        }
+        job
+    }
+
+    fn paint_text(
+        &self,
+        painter: &Painter,
+        rect: Rect,
+        primary: &[String],
+        translation: &[String],
+        scale: f32,
+        footer_space: f32,
+    ) {
+        if primary.iter().chain(translation).all(|l| l.trim().is_empty()) {
+            return;
+        }
+        let margin = vec2(rect.width() * self.theme.margin, rect.height() * self.theme.margin);
+        let mut area = rect.shrink2(margin);
+        area.max.y -= footer_space;
+        if area.width() < 4.0 || area.height() < 4.0 {
+            return;
+        }
+
+        // Shrink the font until everything fits.
+        let mut size = self.theme.font_size * scale;
+        let min_size = (14.0 * scale).max(2.0);
+        let galley = loop {
+            let g = painter.layout_job(self.text_job(primary, translation, size, area.width()));
+            if (g.size().y <= area.height() && g.size().x <= area.width() + 1.0) || size <= min_size {
+                break g;
+            }
+            size = (size * 0.92).max(min_size);
+        };
+
+        let bounds = galley.rect;
+        let x = match self.theme.h_align {
+            HAlign::Left => area.left(),
+            HAlign::Center => area.center().x - bounds.width() / 2.0,
+        };
+        let y = match self.theme.v_align {
+            VAlign::Top => area.top(),
+            VAlign::Center => area.center().y - bounds.height() / 2.0,
+            VAlign::Bottom => area.bottom() - bounds.height(),
+        };
+        let pos = pos2(x, y) - bounds.min.to_vec2();
+
+        if self.theme.shadow {
+            let off = Vec2::splat((size * 0.05).max(1.0));
+            painter.galley_with_override_text_color(pos + off, galley.clone(), Color32::from_black_alpha(150));
+        }
+        if self.theme.outline {
+            let w = (size * 0.035).max(0.6);
+            let outline = rgb(self.theme.outline_color);
+            for (dx, dy) in [(-1., -1.), (0., -1.), (1., -1.), (-1., 0.), (1., 0.), (-1., 1.), (0., 1.), (1., 1.)] {
+                painter.galley_with_override_text_color(pos + vec2(dx * w, dy * w), galley.clone(), outline);
+            }
+        }
+        painter.galley(pos, galley, rgb(self.theme.text_color));
+    }
+
+    fn paint_footer(&self, painter: &Painter, rect: Rect, footer: &str, scale: f32) {
+        let font = FontId::proportional(24.0 * scale);
+        let margin = rect.width() * self.theme.margin;
+        let galley = painter.layout(
+            footer.to_string(),
+            font,
+            Color32::from_white_alpha(210),
+            rect.width() - 2.0 * margin,
+        );
+        let pos = pos2(rect.left() + margin, rect.bottom() - galley.size().y - 18.0 * scale);
+        painter.galley_with_override_text_color(pos + Vec2::splat(1.5 * scale), galley.clone(), Color32::from_black_alpha(160));
+        painter.galley(pos, galley, Color32::from_white_alpha(210));
+    }
+}
+
+/// Small frame around thumbnails; red when live.
+pub fn tile_border(painter: &Painter, rect: Rect, live: bool, hovered: bool) {
+    let stroke = if live {
+        Stroke::new(3.0, Color32::from_rgb(230, 50, 50))
+    } else if hovered {
+        Stroke::new(2.0, Color32::from_rgb(120, 160, 255))
+    } else {
+        Stroke::new(1.0, Color32::from_gray(70))
+    };
+    painter.rect_stroke(rect, 2.0, stroke, StrokeKind::Outside);
+}

@@ -1,0 +1,31 @@
+#LangCount=1
+#Title=Demo-Lied mit Refrain
+#Author=SongStreamer-Beispiel
+#(c)=Frei verwendbar
+#VerseOrder=Strophe 1,Refrain,Strophe 2,Refrain,Bridge,Refrain
+#Editor=SongStreamer
+---
+Strophe 1
+Der Morgen kommt mit hellem Licht,
+die Nacht ist nun vorbei.
+Wir stehen auf und fürchten nicht,
+dein Wort macht uns frei.
+---
+Refrain
+<b>Wir singen laut, wir singen gern,</b>
+vereint in einem Klang,
+wir loben dich, den guten Herrn,
+ein Leben lang.
+---
+Strophe 2
+Und wenn der Weg auch steinig ist,
+gehst du doch mit uns mit.
+Weil du bei uns geblieben bist,
+wagen wir den Schritt.
+--
+(Diese Folie zeigt eine zweite Seite
+innerhalb derselben Strophe.)
+---
+Bridge
+Halleluja, Halleluja,
+Halleluja, Amen.

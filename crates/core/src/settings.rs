@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! User settings and the projection theme, stored as JSON.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::{CoreError, Result};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum HAlign {
+    Left,
+    #[default]
+    Center,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum VAlign {
+    Top,
+    #[default]
+    Center,
+    Bottom,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Theme {
+    pub background_color: [u8; 3],
+    pub background_image: Option<PathBuf>,
+    pub text_color: [u8; 3],
+    pub translation_color: [u8; 3],
+    pub outline_color: [u8; 3],
+    pub outline: bool,
+    pub shadow: bool,
+    /// Font size in pixels relative to a 1080 px high output.
+    pub font_size: f32,
+    /// Translation size relative to the main text.
+    pub translation_scale: f32,
+    /// Margin as a fraction of the output width.
+    pub margin: f32,
+    pub h_align: HAlign,
+    pub v_align: VAlign,
+    pub show_footer: bool,
+    pub transition_ms: u32,
+    pub logo_image: Option<PathBuf>,
+    pub logo_text: String,
+}
+
+impl Default for Theme {
+    fn default() -> Self {
+        Theme {
+            background_color: [10, 20, 45],
+            background_image: None,
+            text_color: [255, 255, 255],
+            translation_color: [200, 210, 230],
+            outline_color: [0, 0, 0],
+            outline: true,
+            shadow: true,
+            font_size: 72.0,
+            translation_scale: 0.7,
+            margin: 0.06,
+            h_align: HAlign::Center,
+            v_align: VAlign::Center,
+            show_footer: true,
+            transition_ms: 250,
+            logo_image: None,
+            logo_text: "Herzlich willkommen".into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub data_dir: PathBuf,
+    pub theme: Theme,
+    /// Default bible for new bible items.
+    pub bible: Option<PathBuf>,
+    pub show_translation: bool,
+    /// Which language of multilingual songs is the main text (1 or 2).
+    pub main_language: u8,
+    /// At the last slide of an item, "next" moves to the next schedule item.
+    pub auto_advance_item: bool,
+    pub bible_slide_chars: usize,
+    pub custom_font: Option<PathBuf>,
+    pub last_schedule: Option<PathBuf>,
+    /// Remembered output window position/size (logical pixels).
+    pub output_rect: Option<[f32; 4]>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            data_dir: PathBuf::new(),
+            theme: Theme::default(),
+            bible: None,
+            show_translation: true,
+            main_language: 1,
+            auto_advance_item: true,
+            bible_slide_chars: 350,
+            custom_font: None,
+            last_schedule: None,
+            output_rect: None,
+        }
+    }
+}
+
+impl Settings {
+    pub fn songs_dir(&self) -> PathBuf {
+        self.data_dir.join("Songs")
+    }
+    pub fn bibles_dir(&self) -> PathBuf {
+        self.data_dir.join("Bibles")
+    }
+    pub fn backgrounds_dir(&self) -> PathBuf {
+        self.data_dir.join("Backgrounds")
+    }
+    pub fn plans_dir(&self) -> PathBuf {
+        self.data_dir.join("Plans")
+    }
+
+    /// Load settings; a missing file yields defaults.
+    pub fn load(path: &Path) -> Result<Settings> {
+        match std::fs::read_to_string(path) {
+            Ok(text) => Ok(serde_json::from_str(&text)?),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Settings::default()),
+            Err(e) => Err(CoreError::io(path, e)),
+        }
+    }
+
+    pub fn save(&self, path: &Path) -> Result<()> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| CoreError::io(dir, e))?;
+        }
+        std::fs::write(path, serde_json::to_string_pretty(self)?).map_err(|e| CoreError::io(path, e))
+    }
+
+    /// Resolve a possibly relative (and possibly Windows-style) path against the data folder.
+    pub fn resolve(&self, path: &str) -> PathBuf {
+        let p = PathBuf::from(path.replace('\\', "/"));
+        if p.is_absolute() { p } else { self.data_dir.join(p) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_fields_use_defaults() {
+        let s: Settings = serde_json::from_str(r#"{"show_translation": false}"#).unwrap();
+        assert!(!s.show_translation);
+        assert_eq!(s.theme, Theme::default());
+    }
+}
