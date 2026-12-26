@@ -107,6 +107,25 @@ Bildschirmaufnahme-Berechtigung prüfen. Optional sind `SONGSTREAMER_DEMO_ITEM`,
 `SONGSTREAMER_DEMO_CLOCK=1`, `SONGSTREAMER_DEMO_DOC=<datei>`, `SONGSTREAMER_DEMO_SELECT` und
 `SONGSTREAMER_SHOT_DELAY` (Sekunden bis zum Screenshot, Standard 3).
 
+## CI/CD (Jenkins → Artifactory)
+
+Das [Jenkinsfile](Jenkinsfile) baut bei jedem Push auf einem Ubuntu-24.04-Agent:
+Tests, Linux-Version (`.tar.gz`) und Windows-Version (`.zip` mit `SongStreamer.exe`,
+per Cross-Compiling mit MinGW). Builds von `main` werden nach Artifactory hochgeladen:
+`songstreamer/<Version>/<Build-Nr>/`. Die Mac-App lässt sich nur auf einem Mac bauen
+(`packaging/macos/build_app.sh`).
+
+Einmalig auf dem Agent:
+
+```
+sudo apt install build-essential pkg-config curl zip nasm mingw-w64 \
+                 clang libclang-dev libfontconfig1-dev
+```
+
+Rust installiert die Pipeline beim ersten Lauf selbst. In Jenkins werden ein
+Credential `artifactory` (Benutzername + Zugangs-Token) und ein Multibranch-Pipeline-Job
+auf dieses Repository gebraucht; GitHub meldet Pushes per Webhook an `/github-webhook/`.
+
 ## Lizenz
 
 SongStreamer ist freie Software unter der **GNU General Public License v3.0 oder neuer**
