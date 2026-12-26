@@ -8,7 +8,7 @@ use egui::{
     vec2,
 };
 use songstreamer_core::presentation::DisplayMode;
-use songstreamer_core::settings::{Corner, HAlign, Theme, VAlign};
+use songstreamer_core::settings::{Corner, HAlign, OutputContent, Theme, VAlign};
 use songstreamer_core::slides::{SlideContent, SlideKind};
 use std::collections::HashMap;
 
@@ -66,6 +66,8 @@ pub struct Renderer<'a> {
     pub clock: &'a ClockText,
     /// Latest frame per camera device.
     pub cameras: &'a HashMap<String, egui::TextureHandle>,
+    /// What to show: everything, or only the text for keying in a stream.
+    pub content: OutputContent,
 }
 
 impl Renderer<'_> {
@@ -74,6 +76,10 @@ impl Renderer<'_> {
         let mut painter = painter.with_clip_rect(rect.intersect(painter.clip_rect()));
         painter.multiply_opacity(opacity);
         let scale = rect.height() / REF_HEIGHT;
+        if self.content != OutputContent::Full {
+            self.paint_keyed(&painter, rect, scene, scale);
+            return;
+        }
 
         if scene.mode == DisplayMode::Black {
             painter.rect_filled(rect, 0.0, Color32::BLACK);
@@ -142,6 +148,62 @@ impl Renderer<'_> {
                     }
                 }
             }
+        }
+    }
+
+    /// Text-only outputs: no background, images or logo, so the picture can be keyed
+    /// over a camera image (transparent everywhere except the text).
+    fn paint_keyed(&mut self, painter: &Painter, rect: Rect, scene: &Scene, scale: f32) {
+        if scene.mode != DisplayMode::Normal {
+            return;
+        }
+        let Some(slide) = &scene.slide else { return };
+        match &slide.kind {
+            SlideKind::Clock if self.content == OutputContent::TextOnly => {
+                self.paint_clock_slide(painter, rect, scale)
+            }
+            SlideKind::Text {
+                primary,
+                translation,
+            } => {
+                if self.content == OutputContent::LowerThird {
+                    if primary
+                        .iter()
+                        .chain(translation)
+                        .all(|l| l.trim().is_empty())
+                    {
+                        return;
+                    }
+                    let margin = 40.0 * scale;
+                    let band = Rect::from_min_max(
+                        pos2(rect.left() + margin, rect.bottom() - rect.height() * 0.30),
+                        pos2(rect.right() - margin, rect.bottom() - margin),
+                    );
+                    painter.rect_filled(band, 16.0 * scale, Color32::from_black_alpha(170));
+                    // Only the main language: a lower third has room for a few lines.
+                    self.paint_text(
+                        painter,
+                        band.shrink(12.0 * scale),
+                        primary,
+                        &[],
+                        scale * 0.75,
+                        0.0,
+                    );
+                } else {
+                    let footer_space = if slide.footer.is_some() && self.theme.show_footer {
+                        60.0 * scale
+                    } else {
+                        0.0
+                    };
+                    self.paint_text(painter, rect, primary, translation, scale, footer_space);
+                    if self.theme.show_footer
+                        && let Some(footer) = &slide.footer
+                    {
+                        self.paint_footer(painter, rect, footer, scale);
+                    }
+                }
+            }
+            _ => {}
         }
     }
 

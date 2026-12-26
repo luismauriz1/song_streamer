@@ -374,6 +374,45 @@ impl Bible {
         self.books.iter().find(|b| b.number == number)
     }
 
+    /// Full-text search: verses containing all words of `query` (case-insensitive).
+    pub fn search(&self, query: &str, limit: usize) -> Vec<(u8, Verse)> {
+        let words: Vec<String> = query
+            .split_whitespace()
+            .map(|w| w.to_lowercase())
+            .filter(|w| !w.is_empty())
+            .collect();
+        if words.is_empty() {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        for book in &self.books {
+            for (_, verses) in &book.chapters {
+                for v in verses {
+                    let text = v.text.to_lowercase();
+                    if words.iter().all(|w| text.contains(w.as_str())) {
+                        out.push((book.number, v.clone()));
+                        if out.len() >= limit {
+                            return out;
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// The verses of a reference joined as one text ("16 … 17 …").
+    pub fn passage_text(&self, r: &Reference) -> Option<String> {
+        let verses = self.lookup(r).ok()?;
+        Some(
+            verses
+                .iter()
+                .map(|v| format!("{} {}", v.verse, v.text))
+                .collect::<Vec<_>>()
+                .join(" "),
+        )
+    }
+
     /// All verses covered by a reference.
     pub fn lookup(&self, r: &Reference) -> Result<Vec<Verse>> {
         let book = self.book(r.book).ok_or_else(|| {
@@ -551,6 +590,8 @@ fn resolve_entity(name: &str) -> String {
 pub struct BibleSlide {
     pub label: String,
     pub text: String,
+    /// The verses on this slide (to show the same verses in a second translation).
+    pub reference: Reference,
 }
 
 /// Group verses into slides of at most `max_chars` characters (a verse is never split).
@@ -575,6 +616,7 @@ pub fn split_into_slides(book: u8, verses: &[Verse], max_chars: usize) -> Vec<Bi
             slides.push(BibleSlide {
                 label: r.label(),
                 text,
+                reference: r,
             });
         }
         current.clear();

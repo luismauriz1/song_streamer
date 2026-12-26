@@ -187,16 +187,24 @@ impl SongEditor {
 
 pub struct BibleDialog {
     pub bible: Option<PathBuf>,
+    /// Second translation shown underneath.
+    pub parallel: Option<PathBuf>,
     pub reference: String,
     pub edit_index: Option<usize>,
+    /// Full-text search: words and the found verses (reference, text).
+    pub search: String,
+    pub results: Vec<(String, String)>,
 }
 
 impl BibleDialog {
     pub fn new(bible: Option<PathBuf>) -> Self {
         BibleDialog {
             bible,
+            parallel: None,
             reference: String::new(),
             edit_index: None,
+            search: String::new(),
+            results: Vec::new(),
         }
     }
 }
@@ -452,13 +460,70 @@ impl SongStreamerApp {
                     ui.selectable_value(&mut d.bible, Some(p.clone()), name);
                 }
             });
+            let parallel_name = d
+                .parallel
+                .as_ref()
+                .and_then(|p| self.bible_list.iter().find(|(bp, _)| bp == p))
+                .map_or("keine".to_string(), |(_, n)| n.clone());
+            ComboBox::from_label("Zweite Übersetzung").selected_text(parallel_name).show_ui(ui, |ui| {
+                ui.selectable_value(&mut d.parallel, None, "keine");
+                for (p, name) in &self.bible_list {
+                    if Some(p) != d.bible.as_ref() {
+                        ui.selectable_value(&mut d.parallel, Some(p.clone()), name);
+                    }
+                }
+            });
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                let search = ui.add(
+                    TextEdit::singleline(&mut d.search)
+                        .hint_text("Stelle suchen über Wörter, z. B. „Hirte grüne Aue“")
+                        .desired_width(360.0),
+                );
+                let go = ui.button("Suchen").clicked()
+                    || (search.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+                if go && let Some(Ok(b)) = d.bible.as_ref().map(|p| self.bibles.get(p)) {
+                    d.results = b
+                        .search(&d.search, 100)
+                        .into_iter()
+                        .map(|(book, v)| {
+                            let r = bible::Reference {
+                                book,
+                                start_chapter: v.chapter,
+                                start_verse: Some(v.verse),
+                                end_chapter: v.chapter,
+                                end_verse: Some(v.verse),
+                            };
+                            (r.label(), v.text)
+                        })
+                        .collect();
+                    if d.results.is_empty() {
+                        d.results.push((String::new(), "Nichts gefunden.".into()));
+                    }
+                }
+            });
+            if !d.results.is_empty() {
+                ScrollArea::vertical().id_salt("bible_search").max_height(140.0).show(ui, |ui| {
+                    for (label, text) in &d.results {
+                        if label.is_empty() {
+                            ui.weak(text);
+                        } else if ui
+                            .selectable_label(false, format!("{label}: {text}"))
+                            .on_hover_text("Übernehmen")
+                            .clicked()
+                        {
+                            d.reference = label.clone();
+                        }
+                    }
+                });
+            }
             ui.add_space(4.0);
             let resp = ui.add(
                 TextEdit::singleline(&mut d.reference)
                     .hint_text("z. B. Joh 3,16-18 · Ps 23 · 1. Kor 13,4-7")
                     .desired_width(f32::INFINITY),
             );
-            if d.reference.is_empty() {
+            if d.reference.is_empty() && ui.memory(|m| m.focused().is_none()) {
                 resp.request_focus();
             }
 
@@ -506,7 +571,11 @@ impl SongStreamerApp {
                 if (ui.add_enabled(valid.is_some(), egui::Button::new(label)).clicked() || (enter && valid.is_some()))
                     && let (Some(reference), Some(bible)) = (valid.clone(), d.bible.clone())
                 {
-                    let item = ScheduleItem::Bible { reference, bible: bible.clone() };
+                    let item = ScheduleItem::Bible {
+                        reference,
+                        bible: bible.clone(),
+                        parallel: d.parallel.clone().filter(|p| *p != bible),
+                    };
                     match d.edit_index.filter(|i| *i < self.schedule.items.len()) {
                         Some(i) => {
                             self.schedule.items[i] = item;
@@ -603,6 +672,10 @@ impl SongStreamerApp {
             .collapsible(false)
             .default_width(460.0)
             .show(ctx, |ui| {
+                self.outputs_settings(ui);
+                ui.separator();
+                self.remote_settings(ui);
+                ui.separator();
                 let t = &mut self.settings.theme;
                 ui.heading("Darstellung");
                 Grid::new("theme_grid")
@@ -850,4 +923,161 @@ fn help_window(ctx: &egui::Context, open: &mut bool) {
                     }
                 });
         });
+}
+
+impl SongStreamerApp {
+    /// Settings section "Ausgaben": projector windows and NDI sources.
+    fn outputs_settings(&mut self, ui: &mut egui::Ui) {
+        use songstreamer_core::settings::{OutputConfig, OutputContent, OutputKind};
+        let head = ui.heading("Ausgaben");
+        if std::mem::take(&mut self.settings_tab_outputs) {
+            head.scroll_to_me(Some(egui::Align::TOP));
+        }
+        ui.weak("Mehrere Beamer, Bildschirme und NDI-Quellen (z. B. für OBS) gleichzeitig. Jede Ausgabe öffnest du im Menü „Ausgabe“.");
+        self.sync_outputs();
+        let mut remove = None;
+        let count = self.settings.outputs.len();
+        for i in 0..count {
+            let before = self.settings.outputs[i].clone();
+            ui.group(|ui| {
+                let o = &mut self.settings.outputs[i];
+                Grid::new(("output_grid", i))
+                    .num_columns(2)
+                    .spacing([12.0, 6.0])
+                    .show(ui, |ui| {
+                        ui.label("Name");
+                        ui.horizontal(|ui| {
+                            ui.add(egui::TextEdit::singleline(&mut o.name).desired_width(180.0));
+                            if count > 1 && ui.button("Entfernen").clicked() {
+                                remove = Some(i);
+                            }
+                        });
+                        ui.end_row();
+                        ui.label("Art");
+                        ui.horizontal(|ui| {
+                            ui.selectable_value(
+                                &mut o.kind,
+                                OutputKind::Window,
+                                "📺 Fenster / Beamer",
+                            );
+                            ui.selectable_value(&mut o.kind, OutputKind::Ndi, "📡 NDI");
+                        });
+                        ui.end_row();
+                        ui.label("Inhalt");
+                        egui::ComboBox::from_id_salt(("output_content", i))
+                            .selected_text(o.content.label())
+                            .show_ui(ui, |ui| {
+                                for c in OutputContent::ALL {
+                                    ui.selectable_value(&mut o.content, c, c.label());
+                                }
+                            });
+                        ui.end_row();
+                        if o.kind == OutputKind::Ndi {
+                            ui.label("Auflösung");
+                            egui::ComboBox::from_id_salt(("output_res", i))
+                                .selected_text(format!("{} × {}", o.resolution[0], o.resolution[1]))
+                                .show_ui(ui, |ui| {
+                                    for r in [[1280, 720], [1920, 1080], [3840, 2160]] {
+                                        ui.selectable_value(
+                                            &mut o.resolution,
+                                            r,
+                                            format!("{} × {}", r[0], r[1]),
+                                        );
+                                    }
+                                });
+                            ui.end_row();
+                        }
+                        ui.label("Projektionsgröße");
+                        ui.add(egui::Slider::new(&mut o.scale_percent, 50..=100).suffix(" %"));
+                        ui.end_row();
+                        ui.label("Verschieben");
+                        ui.horizontal(|ui| {
+                            ui.label("←→");
+                            ui.add(
+                                egui::DragValue::new(&mut o.offset_percent[0])
+                                    .range(-50..=50)
+                                    .suffix(" %"),
+                            );
+                            ui.label("↑↓");
+                            ui.add(
+                                egui::DragValue::new(&mut o.offset_percent[1])
+                                    .range(-50..=50)
+                                    .suffix(" %"),
+                            );
+                        });
+                        ui.end_row();
+                    });
+            });
+            let after = &self.settings.outputs[i];
+            if after.kind != before.kind
+                || after.name != before.name
+                || after.resolution != before.resolution
+            {
+                // Recreate the window / NDI source with the new settings.
+                let was_open = self.outputs[i].open;
+                self.set_output_open(i, false);
+                self.outputs[i].open = was_open;
+            }
+        }
+        if let Some(i) = remove {
+            self.set_output_open(i, false);
+            self.settings.outputs.remove(i);
+            self.outputs.remove(i);
+        }
+        if ui.button("+ Ausgabe hinzufügen").clicked() {
+            let n = self.settings.outputs.len() + 1;
+            self.settings.outputs.push(OutputConfig {
+                name: format!("Ausgabe {n}"),
+                ..OutputConfig::default()
+            });
+            self.sync_outputs();
+        }
+        match crate::ndi::runtime() {
+            Ok(lib) => ui.weak(format!("NDI-Laufzeit gefunden: {}", lib.path.display())),
+            Err(e) => ui.weak(e),
+        };
+    }
+
+    /// Settings section "Livestream & Fernsteuerung".
+    fn remote_settings(&mut self, ui: &mut egui::Ui) {
+        ui.heading("Livestream & Fernsteuerung");
+        ui.horizontal(|ui| {
+            ui.label("Textdatei für OBS:");
+            let name = self
+                .settings
+                .text_file
+                .as_ref()
+                .map_or("aus".into(), |p| p.display().to_string());
+            ui.monospace(name);
+        });
+        ui.horizontal(|ui| {
+            if ui.button("Datei wählen…").clicked()
+                && let Some(p) = rfd::FileDialog::new()
+                    .add_filter("Text", &["txt"])
+                    .set_file_name("SongStreamer-Live.txt")
+                    .save_file()
+            {
+                self.settings.text_file = Some(p);
+            }
+            if self.settings.text_file.is_some() && ui.button("Aus").clicked() {
+                self.settings.text_file = None;
+            }
+        });
+        ui.weak("Enthält immer den Text der Live-Folie – in OBS als „Text (GDI+/FreeType)“ mit „Aus Datei lesen“ einbinden.");
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut self.settings.osc_enabled, "OSC-Steuerung, UDP-Port");
+            ui.add(egui::DragValue::new(&mut self.settings.osc_port).range(1024..=65535));
+        });
+        ui.checkbox(
+            &mut self.settings.midi_enabled,
+            "MIDI-Steuerung (alle MIDI-Eingänge)",
+        );
+        if let Some(status) = self.remote.status() {
+            ui.weak(status);
+        }
+        ui.checkbox(
+            &mut self.settings.usage_log,
+            "Gezeigte Lieder für CCLI- und VG-Musikedition-Bericht aufzeichnen",
+        );
+    }
 }

@@ -181,6 +181,22 @@ Aufteilung auf Folien: höchstens ~350 Zeichen pro Folie, Verse werden nicht zer
   Frame als Textur hochgeladen. Kameras laufen nur, solange sie live, als nächste Folie, in der Vorschau
   oder im Kamera-Dialog gebraucht werden.
 
+## 4.6 Ausgaben, NDI und Fernsteuerung (Version 2)
+
+- `Settings.outputs: Vec<OutputConfig>` ersetzt das einzelne Ausgabefenster (alte Einstellungen werden
+  übernommen). Jede Ausgabe: Name, Art (`Window` | `Ndi`), Inhalt (`Full` | `TextOnly` | `LowerThird`),
+  Projektionsgröße, Verschiebung, NDI-Auflösung, Fensterposition.
+- Fenster-Ausgaben sind eigene egui-Viewports. NDI-Ausgaben haben kein Fenster: Die Szene wird in eine
+  versteckte Ebene gemalt, die Formen werden wieder entnommen und im nächsten Frame (damit neue Glyphen
+  schon hochgeladen sind) mit egui-wgpus Renderer in eine Textur gerendert. Das Bild wird asynchron
+  zurückgelesen (drei Puffer) und von einem eigenen Thread per NDI gesendet.
+- Die NDI-Laufzeit wird zur Laufzeit geladen (`libloading`, nur die stabilen C-Funktionen
+  `NDIlib_send_*`); SongStreamer enthält keinen NDI-Code.
+- Fernsteuerung: OSC-Thread (UDP, `rosc`) und MIDI-Eingänge (`midir`) schicken `remote::Command`s über
+  einen Kanal; die App führt sie im nächsten Frame aus.
+- Liednutzung: `core::usage` protokolliert gezeigte Lieder einmal pro Tag und erstellt Quartalsberichte
+  als CSV.
+
 ## 5. Rendering
 
 `render::paint(painter, rect, frame, theme, textures)` zeichnet ein 16:9-Bild in jedes Rechteck:

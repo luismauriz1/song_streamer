@@ -64,6 +64,35 @@ wählen. Bibeln: Zefania-XML-Dateien in `Bibles` legen.
   der Vorschau gebraucht wird. `cargo run -p songstreamer --example list_cameras` listet die gefundenen
   Kameras.
 
+### Mehrere Ausgaben und NDI®
+
+Unter **Extras → Einstellungen → Ausgaben** lassen sich beliebig viele Ausgaben anlegen:
+Fenster (Beamer, Fernseher, zweiter Beamer) und **NDI-Quellen** für OBS Studio, vMix oder
+Videomischer. Jede Ausgabe hat einen Inhalt – *Alles (wie Beamer)*, *Nur Text, transparent*
+(zum Einblenden über ein Kamerabild) oder *Bauchbinde unten* – sowie Projektionsgröße und
+Verschiebung, falls das Beamerbild zu groß ist. Ein- und ausschalten im Menü **Ausgabe**; der
+Knopf „📺 Ausgabe“ schaltet alle gleichzeitig.
+
+NDI braucht die kostenlose NDI-Laufzeit (in den „NDI Tools“ von ndi.video oder im NDI SDK).
+SongStreamer liefert sie nicht mit, sondern lädt sie beim Start einer NDI-Ausgabe, wenn sie
+installiert ist. NDI® ist eine eingetragene Marke der Vizrt NDI AB.
+
+### Livestream, Fernsteuerung, Berichte
+
+- **Textdatei für OBS:** enthält immer den Text der Live-Folie (Einstellungen → Livestream).
+- **OSC** (UDP, Port einstellbar): `/next`, `/prev`, `/next_item`, `/prev_item`, `/slide <n>`,
+  `/item <n>`, `/black`, `/textoff`, `/logo`, `/normal`, `/clock`, `/chorus`
+  (wahlweise mit Präfix `/songstreamer`). Tasten von Bitfocus Companion, TouchOSC usw.
+- **MIDI** (alle Eingänge): Note 60 weiter, 59 zurück, 62/57 nächstes/voriges Element,
+  64 Schwarz, 65 Text aus, 67 Logo, 69 normal, 71 Uhr, 72 Refrain; Program Change 0–99 = Folie 1–100.
+- **Liedbericht:** gezeigte Lieder werden einmal pro Tag protokolliert
+  (`Reports/Liednutzung.csv`). **Extras → Liedbericht** speichert ein Quartal als Tabelle
+  für die CCLI-Meldung und die VG Musikedition.
+- **Bibel:** Volltextsuche über Wörter und eine zweite Übersetzung parallel unter dem Text.
+- **Diashow:** mehrere Bilder als ein Element, auf Wunsch automatisch weiter (in Schleife).
+- **USB-Stick (portabel):** Liegt neben dem Programm (auf dem Mac neben `SongStreamer.app`)
+  ein Ordner `SongStreamer-Daten`, stehen Einstellungen und alle Daten dort.
+
 ### Stage-Monitor
 
 **🎤 Stage-Monitor** öffnet einen Bühnenbildschirm für Band und Sprecher. Er zeigt die aktuelle Folie groß,
@@ -80,7 +109,7 @@ crates/app    egui-Oberfläche: Panels, Dialoge, Renderer, Beamerfenster
 assets/       Beispiellieder und Demo-Bibel (werden beim ersten Start kopiert)
 ```
 
-## Stand (Version 0.1)
+## Stand (Version 2.0)
 
 Umgesetzt ist der MVP aus dem Konzept:
 - Liederdatenbank und Volltextsuche
@@ -96,7 +125,13 @@ Umgesetzt ist der MVP aus dem Konzept:
 Seit 0.1 außerdem: Stage-Monitor mit Uhr, Countdown und Bühnen-Nachrichten, Mac-App mit Symbol,
 Uhr/Datum für die Gemeinde, PDF und PowerPoint, Kameras (auch OBS Virtual Camera).
 
-Geplant: Fernsteuerung per Browser/OSC, Video-Dateien, CCLI-Bericht.
+Seit 2.0: mehrere Ausgaben, NDI, Bauchbinde/Nur-Text-Ausgabe, Projektionsgröße, Textdatei für OBS,
+OSC- und MIDI-Steuerung, Liedbericht (CCLI/VG Musikedition), Bibel-Volltextsuche und Parallelübersetzung,
+Diashow, portabler Betrieb.
+
+Noch offen gegenüber SongBeamer: Akkorde und Transponieren, Video-Dateien und Videohintergründe,
+XPS, Liedimport aus PowerPoint und CCLI SongSelect, automatische CCLI-Meldung (braucht einen
+CCLI-Vertrag und deren Schnittstelle).
 
 ### Entwicklerhilfe
 
@@ -106,6 +141,9 @@ Bildschirmaufnahme-Berechtigung prüfen. Optional sind `SONGSTREAMER_DEMO_ITEM`,
 `SONGSTREAMER_DEMO_OVERLAY`, `SONGSTREAMER_DEMO_STAGE=1` (zusätzlich `stage.png`),
 `SONGSTREAMER_DEMO_CLOCK=1`, `SONGSTREAMER_DEMO_DOC=<datei>`, `SONGSTREAMER_DEMO_SELECT` und
 `SONGSTREAMER_SHOT_DELAY` (Sekunden bis zum Screenshot, Standard 3).
+`SONGSTREAMER_DEMO_NDI=full,text,lower` legt NDI-Ausgaben an, `SONGSTREAMER_NDI_DUMP=<ordner>` speichert
+deren Bild als `ndi<n>.png` (auch ohne NDI-Laufzeit), `SONGSTREAMER_DEMO_PARALLEL=<bibel.xml>` zeigt den
+Demo-Psalm mit zweiter Übersetzung.
 
 ## CI/CD (Jenkins → Artifactory)
 
@@ -122,7 +160,7 @@ FROM jenkins/jenkins:lts-jdk21
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential pkg-config curl zip nasm mingw-w64 \
-        clang libclang-dev libfontconfig1-dev \
+        clang libclang-dev libfontconfig1-dev libasound2-dev \
     && rm -rf /var/lib/apt/lists/*
 USER jenkins
 ```

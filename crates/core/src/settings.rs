@@ -87,6 +87,75 @@ impl Default for Theme {
     }
 }
 
+/// Where an output goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum OutputKind {
+    /// A window, usually fullscreen on a projector or TV.
+    #[default]
+    Window,
+    /// A network video source (NDI®), e.g. for OBS or a video mixer.
+    Ndi,
+}
+
+/// What an output shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum OutputContent {
+    /// Everything, exactly like the projector.
+    #[default]
+    Full,
+    /// Only the text, on a transparent background (for keying in a stream).
+    TextOnly,
+    /// Text in a band at the bottom ("Bauchbinde"), transparent above.
+    LowerThird,
+}
+
+impl OutputContent {
+    pub const ALL: [OutputContent; 3] = [
+        OutputContent::Full,
+        OutputContent::TextOnly,
+        OutputContent::LowerThird,
+    ];
+    pub fn label(self) -> &'static str {
+        match self {
+            OutputContent::Full => "Alles (wie Beamer)",
+            OutputContent::TextOnly => "Nur Text, transparent",
+            OutputContent::LowerThird => "Bauchbinde unten",
+        }
+    }
+}
+
+/// One output: a projector window or an NDI source.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OutputConfig {
+    pub name: String,
+    pub kind: OutputKind,
+    pub content: OutputContent,
+    /// Projection size in percent of the output (shrinks the picture if the projector
+    /// image is too large).
+    pub scale_percent: u8,
+    /// Shift of the picture in percent of the output size (x, y).
+    pub offset_percent: [i8; 2],
+    /// Resolution of NDI sources.
+    pub resolution: [u32; 2],
+    /// Remembered window position/size (logical pixels).
+    pub rect: Option<[f32; 4]>,
+}
+
+impl Default for OutputConfig {
+    fn default() -> Self {
+        OutputConfig {
+            name: "Beamer".into(),
+            kind: OutputKind::Window,
+            content: OutputContent::Full,
+            scale_percent: 100,
+            offset_percent: [0, 0],
+            resolution: [1920, 1080],
+            rect: None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -106,6 +175,17 @@ pub struct Settings {
     pub output_rect: Option<[f32; 4]>,
     /// Remembered stage monitor window position/size (logical pixels).
     pub stage_rect: Option<[f32; 4]>,
+    /// All outputs (projector windows and NDI sources).
+    pub outputs: Vec<OutputConfig>,
+    /// Text file that always contains the live slide text (for OBS "Text from file").
+    pub text_file: Option<PathBuf>,
+    /// Remote control via OSC (UDP).
+    pub osc_enabled: bool,
+    pub osc_port: u16,
+    /// Remote control via MIDI (first input device, notes/CC see docs).
+    pub midi_enabled: bool,
+    /// Record which songs were shown (for CCLI and VG Musikedition reports).
+    pub usage_log: bool,
 }
 
 impl Default for Settings {
@@ -122,6 +202,12 @@ impl Default for Settings {
             last_schedule: None,
             output_rect: None,
             stage_rect: None,
+            outputs: Vec::new(),
+            text_file: None,
+            osc_enabled: false,
+            osc_port: 8000,
+            midi_enabled: false,
+            usage_log: true,
         }
     }
 }
@@ -140,12 +226,28 @@ impl Settings {
         self.data_dir.join("Plans")
     }
 
+    pub fn reports_dir(&self) -> PathBuf {
+        self.data_dir.join("Reports")
+    }
+
     /// Load settings; a missing file yields defaults.
     pub fn load(path: &Path) -> Result<Settings> {
-        match std::fs::read_to_string(path) {
-            Ok(text) => Ok(serde_json::from_str(&text)?),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Settings::default()),
-            Err(e) => Err(CoreError::io(path, e)),
+        let mut settings = match std::fs::read_to_string(path) {
+            Ok(text) => serde_json::from_str(&text)?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Settings::default(),
+            Err(e) => return Err(CoreError::io(path, e)),
+        };
+        settings.ensure_outputs();
+        Ok(settings)
+    }
+
+    /// There is always at least one output; older settings had a single output window.
+    pub fn ensure_outputs(&mut self) {
+        if self.outputs.is_empty() {
+            self.outputs.push(OutputConfig {
+                rect: self.output_rect.take(),
+                ..OutputConfig::default()
+            });
         }
     }
 
@@ -177,5 +279,15 @@ mod tests {
         let s: Settings = serde_json::from_str(r#"{"show_translation": false}"#).unwrap();
         assert!(!s.show_translation);
         assert_eq!(s.theme, Theme::default());
+    }
+
+    #[test]
+    fn old_output_window_becomes_first_output() {
+        let mut s: Settings =
+            serde_json::from_str(r#"{"output_rect": [10.0, 20.0, 800.0, 450.0]}"#).unwrap();
+        s.ensure_outputs();
+        assert_eq!(s.outputs.len(), 1);
+        assert_eq!(s.outputs[0].rect, Some([10.0, 20.0, 800.0, 450.0]));
+        assert_eq!(s.outputs[0].kind, OutputKind::Window);
     }
 }

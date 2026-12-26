@@ -41,16 +41,17 @@ pub struct SlideContent {
 /// Lazily loaded bibles, keyed by file path.
 #[derive(Default)]
 pub struct BibleCache {
-    bibles: HashMap<PathBuf, Bible>,
+    bibles: HashMap<PathBuf, std::sync::Arc<Bible>>,
 }
 
 impl BibleCache {
-    pub fn get(&mut self, path: &Path) -> Result<&Bible> {
+    pub fn get(&mut self, path: &Path) -> Result<std::sync::Arc<Bible>> {
         if !self.bibles.contains_key(path) {
             let bible = Bible::load(path)?;
-            self.bibles.insert(path.to_path_buf(), bible);
+            self.bibles
+                .insert(path.to_path_buf(), std::sync::Arc::new(bible));
         }
-        Ok(&self.bibles[path])
+        Ok(self.bibles[path].clone())
     }
 }
 
@@ -75,26 +76,48 @@ pub fn build(item: &ScheduleItem, src: &mut Sources) -> Result<Vec<SlideContent>
             };
             Ok(song_slides(song, src.settings))
         }
-        ScheduleItem::Bible { reference, bible } => {
+        ScheduleItem::Bible {
+            reference,
+            bible,
+            parallel,
+        } => {
             let r = bible::parse_reference(reference)?;
             let b = src.bibles.get(bible)?;
             let verses = b.lookup(&r)?;
-            let name = b.name.clone();
-            Ok(
-                bible::split_into_slides(r.book, &verses, src.settings.bible_slide_chars)
-                    .into_iter()
-                    .map(|s| SlideContent {
+            let mut name = b.name.clone();
+            let second = match parallel {
+                Some(p) if p != bible => Some(src.bibles.get(p)?),
+                _ => None,
+            };
+            if let Some(p) = &second {
+                name = format!("{name} / {}", p.name);
+            }
+            // Two translations share a slide, so each gets half the text.
+            let max = if second.is_some() {
+                src.settings.bible_slide_chars / 2
+            } else {
+                src.settings.bible_slide_chars
+            };
+            Ok(bible::split_into_slides(r.book, &verses, max.max(60))
+                .into_iter()
+                .map(|s| {
+                    let translation = second
+                        .as_ref()
+                        .and_then(|p| p.passage_text(&s.reference))
+                        .map(|t| vec![t])
+                        .unwrap_or_default();
+                    SlideContent {
                         label: s.label.clone(),
                         part: String::new(),
                         kind: SlideKind::Text {
                             primary: vec![s.text],
-                            translation: vec![],
+                            translation,
                         },
                         footer: Some(format!("{} ({name})", s.label)),
                         background: None,
-                    })
-                    .collect(),
-            )
+                    }
+                })
+                .collect())
         }
         ScheduleItem::Image { path, title } => {
             if !path.exists() {
@@ -120,6 +143,29 @@ pub fn build(item: &ScheduleItem, src: &mut Sources) -> Result<Vec<SlideContent>
             footer: None,
             background: None,
         }]),
+        ScheduleItem::Slideshow { paths, title, .. } => {
+            let slides: Vec<SlideContent> = paths
+                .iter()
+                .filter(|p| p.exists())
+                .map(|p| SlideContent {
+                    label: p
+                        .file_stem()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                    part: String::new(),
+                    kind: SlideKind::Image(p.clone()),
+                    footer: None,
+                    background: None,
+                })
+                .collect();
+            if slides.is_empty() {
+                return Err(CoreError::format(
+                    title.clone(),
+                    "Keine der Bilddateien gefunden",
+                ));
+            }
+            Ok(slides)
+        }
         ScheduleItem::Camera { device, title } => Ok(vec![SlideContent {
             label: title.clone(),
             part: String::new(),

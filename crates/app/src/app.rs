@@ -4,12 +4,12 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use egui::{Color32, Key, ViewportBuilder, ViewportCommand, ViewportId};
+use egui::{Key, ViewportBuilder, ViewportCommand, ViewportId};
 use songstreamer_core::bible::scan_bibles;
 use songstreamer_core::library::Library;
 use songstreamer_core::presentation::{DisplayMode, PartKey, Presentation};
 use songstreamer_core::schedule::{Schedule, ScheduleItem};
-use songstreamer_core::settings::Settings;
+use songstreamer_core::settings::{OutputContent, Settings};
 use songstreamer_core::slides::{self, BibleCache, SlideContent, SlideKind, Sources};
 
 use crate::camera::CameraManager;
@@ -50,9 +50,10 @@ pub struct SongStreamerApp {
     previous_scene: Option<(Scene, f64)>,
     pub textures: TextureCache,
 
-    pub output_open: bool,
-    pub output_fullscreen: bool,
-    fullscreen_cmd: Option<bool>,
+    /// Run-time state per configured output (windows and NDI sources).
+    pub outputs: Vec<crate::outputs::OutputRuntime>,
+    /// GPU access for window-less outputs (NDI).
+    pub render_state: Option<eframe::egui_wgpu::RenderState>,
 
     pub search: String,
     pub overlay_input: String,
@@ -60,12 +61,24 @@ pub struct SongStreamerApp {
     pub bible_dialog: Option<BibleDialog>,
     pub text_dialog: Option<TextDialog>,
     pub settings_open: bool,
+    /// Remote control (OSC, MIDI).
+    pub remote: crate::remote::Remote,
+    /// Last text written to the OBS text file.
+    pub last_text_file: Option<String>,
+    /// Song file last recorded in the usage log.
+    pub last_logged: Option<PathBuf>,
+    /// Open report dialog: (year, quarter).
+    pub report: Option<(i32, u8)>,
+    /// Live position and the time it went live (for automatic slideshows).
+    pub slideshow_clock: ((Option<usize>, usize), f64),
+    /// Open the settings window scrolled to the outputs section.
+    pub settings_tab_outputs: bool,
     pub help_open: bool,
     pub confirm_new: bool,
     pub tile_width: f32,
     window_title: String,
     pub status: String,
-    devshot: Option<crate::devshot::DevShot>,
+    pub(crate) devshot: Option<crate::devshot::DevShot>,
     pub stage: crate::stage::Stage,
 }
 
@@ -104,15 +117,20 @@ impl SongStreamerApp {
             current_scene: Scene::default(),
             previous_scene: None,
             textures: TextureCache::default(),
-            output_open: false,
-            output_fullscreen: false,
-            fullscreen_cmd: None,
+            outputs: Vec::new(),
+            render_state: cc.wgpu_render_state.clone(),
             search: String::new(),
             overlay_input: String::new(),
             editor: None,
             bible_dialog: None,
             text_dialog: None,
             settings_open: false,
+            remote: crate::remote::Remote::default(),
+            last_text_file: None,
+            last_logged: None,
+            report: None,
+            slideshow_clock: ((None, 0), 0.0),
+            settings_tab_outputs: false,
             help_open: false,
             confirm_new: false,
             tile_width: 220.0,
@@ -121,6 +139,7 @@ impl SongStreamerApp {
             devshot: crate::devshot::DevShot::from_env(),
             stage: crate::stage::Stage::default(),
         };
+        app.sync_outputs();
         if app.settings.bible.is_none() {
             app.settings.bible = app.bible_list.first().map(|(p, _)| p.clone());
         }
@@ -163,6 +182,7 @@ impl SongStreamerApp {
             self.schedule.items.push(ScheduleItem::Bible {
                 reference: "Psalm 23".into(),
                 bible,
+                parallel: std::env::var_os("SONGSTREAMER_DEMO_PARALLEL").map(PathBuf::from),
             });
         }
         self.schedule.items.push(ScheduleItem::Text {
@@ -200,7 +220,32 @@ impl SongStreamerApp {
         {
             self.selected = Some(sel);
         }
-        self.output_open = true;
+        self.sync_outputs();
+        self.outputs[0].open = true;
+        // SONGSTREAMER_DEMO_NDI=full|text|lower: extra NDI outputs for testing.
+        if let Ok(kinds) = std::env::var("SONGSTREAMER_DEMO_NDI") {
+            use songstreamer_core::settings::{OutputConfig, OutputKind};
+            self.settings.outputs.truncate(1);
+            self.outputs.truncate(1);
+            for k in kinds.split(',') {
+                let content = match k {
+                    "text" => OutputContent::TextOnly,
+                    "lower" => OutputContent::LowerThird,
+                    _ => OutputContent::Full,
+                };
+                self.settings.outputs.push(OutputConfig {
+                    name: format!("SongStreamer {k}"),
+                    kind: OutputKind::Ndi,
+                    content,
+                    resolution: [1280, 720],
+                    ..OutputConfig::default()
+                });
+            }
+            self.sync_outputs();
+            for rt in self.outputs.iter_mut().skip(1) {
+                rt.open = true;
+            }
+        }
         if std::env::var_os("SONGSTREAMER_DEMO_STAGE").is_some() {
             self.stage.open = true;
             self.stage.countdown_minutes = 5;
@@ -566,8 +611,13 @@ impl SongStreamerApp {
             p.overlay = None;
         }
         if f11 {
-            if ctx.viewport_id() == stage_viewport_id() {
+            let vid = ctx.viewport_id();
+            if vid == stage_viewport_id() {
                 self.stage.toggle_fullscreen();
+            } else if let Some(i) =
+                (0..self.outputs.len()).find(|&i| crate::outputs::output_viewport_id(i) == vid)
+            {
+                self.toggle_output_fullscreen(i);
             } else {
                 self.toggle_fullscreen();
             }
@@ -575,14 +625,6 @@ impl SongStreamerApp {
         if next || prev || next_item || prev_item || digit.is_some() || chorus || bridge {
             self.selected = self.presentation.item.or(self.selected);
         }
-    }
-
-    pub fn toggle_fullscreen(&mut self) {
-        if !self.output_open {
-            self.output_open = true;
-        }
-        self.output_fullscreen = !self.output_fullscreen;
-        self.fullscreen_cmd = Some(self.output_fullscreen);
     }
 
     // ---------------------------------------------------------------- scene / cross-fade
@@ -614,6 +656,17 @@ impl SongStreamerApp {
 
     /// Paint the live output (with cross-fade and overlay) into `rect`.
     pub fn paint_live(&mut self, ctx: &egui::Context, painter: &egui::Painter, rect: egui::Rect) {
+        self.paint_live_as(ctx, painter, rect, OutputContent::Full);
+    }
+
+    /// Paint the live output as a given output kind shows it.
+    pub fn paint_live_as(
+        &mut self,
+        ctx: &egui::Context,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        content: OutputContent,
+    ) {
         let fade = self
             .previous_scene
             .as_ref()
@@ -624,6 +677,7 @@ impl SongStreamerApp {
             textures: &mut self.textures,
             clock: &self.clock,
             cameras: &self.cameras.textures,
+            content,
         };
         match fade {
             Some((old, t)) => {
@@ -660,65 +714,9 @@ impl SongStreamerApp {
             textures: &mut self.textures,
             clock: &self.clock,
             cameras: &self.cameras.textures,
+            content: OutputContent::Full,
         }
         .paint_scene(painter, rect, &scene, 1.0);
-    }
-
-    // ---------------------------------------------------------------- projector window
-
-    fn show_output(&mut self, ctx: &egui::Context) {
-        if !self.output_open {
-            return;
-        }
-        let mut builder = ViewportBuilder::default()
-            .with_title("SongStreamer – Ausgabe")
-            .with_inner_size([960.0, 540.0]);
-        if let Some([x, y, w, h]) = self.settings.output_rect {
-            builder = builder.with_position([x, y]).with_inner_size([w, h]);
-        }
-        ctx.show_viewport_immediate(
-            ViewportId::from_hash_of("songstreamer-output"),
-            builder,
-            |ui, _class| {
-                let octx = ui.ctx().clone();
-                if let Some(d) = self.devshot.as_mut().filter(|d| d.output_pending) {
-                    d.output_pending = false;
-                    octx.send_viewport_cmd(d.callback("output.png"));
-                }
-                if let Some(fs) = self.fullscreen_cmd.take() {
-                    octx.send_viewport_cmd(ViewportCommand::Fullscreen(fs));
-                    octx.send_viewport_cmd(ViewportCommand::CursorVisible(!fs));
-                }
-                let (close, outer, inner) = octx.input(|i| {
-                    let v = i.viewport();
-                    (v.close_requested(), v.outer_rect, v.inner_rect)
-                });
-                if close {
-                    self.output_open = false;
-                    self.output_fullscreen = false;
-                }
-                if !self.output_fullscreen
-                    && let (Some(o), Some(inner)) = (outer, inner)
-                {
-                    self.settings.output_rect =
-                        Some([o.min.x, o.min.y, inner.width(), inner.height()]);
-                }
-                self.handle_keys(&octx);
-                let rect = ui.max_rect();
-                let painter = ui.painter().clone();
-                painter.rect_filled(rect, 0.0, Color32::BLACK);
-                self.paint_live(&octx, &painter, rect);
-                // Double-click toggles fullscreen.
-                let resp = ui.interact(
-                    rect,
-                    ui.scope_id().with("output-area"),
-                    egui::Sense::click(),
-                );
-                if resp.double_clicked() {
-                    self.toggle_fullscreen();
-                }
-            },
-        );
     }
 }
 
@@ -839,8 +837,14 @@ impl eframe::App for SongStreamerApp {
             self.rebuild_slides();
         }
         self.update_cameras(&ctx);
+        self.sync_outputs();
+        self.ndi_render(&ctx);
+        self.update_remote(&ctx);
+        self.advance_slideshow(&ctx);
         self.handle_keys(&ctx);
         self.update_scene(&ctx);
+        self.update_text_file();
+        self.log_usage();
 
         self.top_bar(ui);
         self.status_bar(ui);
@@ -848,8 +852,10 @@ impl eframe::App for SongStreamerApp {
         self.live_panel(ui);
         self.slides_panel(ui);
         self.dialogs(&ctx);
+        self.report_window(&ctx);
 
-        self.show_output(&ctx);
+        self.ndi_paint(&ctx);
+        self.show_output_windows(&ctx);
         self.show_stage(&ctx);
         if self.stage.open || self.stage.is_running() || self.clock_visible() {
             // Clock and countdown tick every second.
@@ -874,12 +880,36 @@ impl eframe::App for SongStreamerApp {
     }
 }
 
+/// Portable mode (USB stick): a folder "SongStreamer-Daten" next to the program
+/// (next to SongStreamer.app on the Mac) holds settings and all data.
+pub fn portable_dir() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let mut dir = exe.parent()?.to_path_buf();
+    if dir.ends_with("Contents/MacOS") {
+        dir = dir.parent()?.parent()?.parent()?.to_path_buf();
+    }
+    let data = dir.join(PORTABLE_DIR);
+    data.is_dir().then_some(data)
+}
+
+pub const PORTABLE_DIR: &str = "SongStreamer-Daten";
+
 fn load_settings() -> (PathBuf, Settings, Option<String>) {
-    let path = directories::ProjectDirs::from("de", "SongStreamer", "SongStreamer")
-        .map(|d| d.config_dir().join("settings.json"))
-        .unwrap_or_else(|| PathBuf::from("songstreamer-settings.json"));
+    let portable = portable_dir();
+    let path = match &portable {
+        Some(dir) => dir.join("settings.json"),
+        None => directories::ProjectDirs::from("de", "SongStreamer", "SongStreamer")
+            .map(|d| d.config_dir().join("settings.json"))
+            .unwrap_or_else(|| PathBuf::from("songstreamer-settings.json")),
+    };
     match Settings::load(&path) {
-        Ok(s) => (path, s, None),
+        Ok(mut s) => {
+            if let Some(dir) = portable {
+                // The stick may get a different drive letter / mount point every time.
+                s.data_dir = dir;
+            }
+            (path, s, None)
+        }
         Err(e) => (
             path,
             Settings::default(),

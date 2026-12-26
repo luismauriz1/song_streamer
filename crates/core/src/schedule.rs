@@ -18,6 +18,9 @@ pub enum ScheduleItem {
     Bible {
         reference: String,
         bible: PathBuf,
+        /// Second translation shown underneath (like a song translation).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        parallel: Option<PathBuf>,
     },
     Image {
         path: PathBuf,
@@ -44,6 +47,14 @@ pub enum ScheduleItem {
         device: String,
         title: String,
     },
+    /// Several images; optionally advancing automatically (and looping).
+    Slideshow {
+        paths: Vec<PathBuf>,
+        title: String,
+        /// Seconds per image; 0 = advance by hand.
+        #[serde(default)]
+        seconds: u32,
+    },
 }
 
 impl ScheduleItem {
@@ -55,7 +66,8 @@ impl ScheduleItem {
             | ScheduleItem::Header { title }
             | ScheduleItem::Clock { title }
             | ScheduleItem::Document { title, .. }
-            | ScheduleItem::Camera { title, .. } => title.clone(),
+            | ScheduleItem::Camera { title, .. }
+            | ScheduleItem::Slideshow { title, .. } => title.clone(),
             ScheduleItem::Bible { reference, .. } => reference.clone(),
         }
     }
@@ -70,6 +82,7 @@ impl ScheduleItem {
             ScheduleItem::Clock { .. } => "◷",
             ScheduleItem::Document { .. } => "▤",
             ScheduleItem::Camera { .. } => "◉",
+            ScheduleItem::Slideshow { .. } => "▦",
         }
     }
 

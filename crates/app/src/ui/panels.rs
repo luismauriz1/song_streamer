@@ -4,6 +4,7 @@
 use egui::{Align, Color32, Layout, Panel, RichText, ScrollArea, Sense, Vec2, vec2};
 use songstreamer_core::presentation::DisplayMode;
 use songstreamer_core::schedule::{ScheduleItem, is_image_path};
+use songstreamer_core::settings::OutputKind;
 
 use crate::app::SongStreamerApp;
 use crate::render::{fit_16_9, tile_border};
@@ -39,19 +40,36 @@ impl SongStreamerApp {
                     }
                 });
                 ui.menu_button("Ausgabe", |ui| {
-                    if ui
-                        .button(if self.output_open {
-                            "Ausgabefenster schließen"
-                        } else {
-                            "Ausgabefenster öffnen"
-                        })
-                        .clicked()
-                    {
-                        self.output_open = !self.output_open;
-                        self.output_fullscreen = false;
+                    self.sync_outputs();
+                    for i in 0..self.settings.outputs.len() {
+                        let cfg = &self.settings.outputs[i];
+                        let label = format!(
+                            "{} {}",
+                            match cfg.kind {
+                                OutputKind::Window => "📺",
+                                OutputKind::Ndi => "📡",
+                            },
+                            cfg.name
+                        );
+                        let mut open = self.outputs[i].open;
+                        if ui.checkbox(&mut open, label).changed() {
+                            self.set_output_open(i, open);
+                        }
+                    }
+                    ui.separator();
+                    if ui.button("Alle Ausgaben an").clicked() {
+                        self.set_all_outputs(true);
+                    }
+                    if ui.button("Alle Ausgaben aus").clicked() {
+                        self.set_all_outputs(false);
                     }
                     if ui.button("Vollbild an/aus (F11)").clicked() {
                         self.toggle_fullscreen();
+                    }
+                    ui.separator();
+                    if ui.button("Ausgaben einrichten…").clicked() {
+                        self.settings_open = true;
+                        self.settings_tab_outputs = true;
                     }
                 });
                 ui.menu_button("Extras", |ui| {
@@ -61,25 +79,38 @@ impl SongStreamerApp {
                     if ui.button("Tastenkürzel…").clicked() {
                         self.help_open = true;
                     }
+                    if ui.button("Liedbericht (CCLI / VG Musikedition)…").clicked() {
+                        use chrono::Datelike;
+                        let now = chrono::Local::now();
+                        // Default: the quarter that just ended.
+                        let q = (now.month0() / 3) as u8;
+                        self.report = Some(if q == 0 {
+                            (now.year() - 1, 4)
+                        } else {
+                            (now.year(), q)
+                        });
+                    }
                 });
             });
             ui.add_space(2.0);
             ui.horizontal(|ui| {
-                let out_label = if self.output_open {
+                let any_open = self.any_output_open();
+                let out_label = if any_open {
                     "📺 Ausgabe: AN"
                 } else {
                     "📺 Ausgabe: AUS"
                 };
                 if ui
-                    .selectable_label(self.output_open, out_label)
-                    .on_hover_text("Ausgabefenster für den Beamer")
+                    .selectable_label(any_open, out_label)
+                    .on_hover_text(
+                        "Alle Ausgaben (Beamer-Fenster und NDI) an/aus – einzeln im Menü „Ausgabe“",
+                    )
                     .clicked()
                 {
-                    self.output_open = !self.output_open;
-                    self.output_fullscreen = false;
+                    self.set_all_outputs(!any_open);
                 }
                 if ui
-                    .selectable_label(self.output_fullscreen, "⛶ Vollbild")
+                    .selectable_label(self.any_window_fullscreen(), "⛶ Vollbild")
                     .on_hover_text("F11 – vorher Fenster auf den Beamer ziehen")
                     .clicked()
                 {
@@ -267,6 +298,15 @@ impl SongStreamerApp {
             if ui.small_button("+ Bild").clicked() {
                 self.pick_image();
             }
+            if ui
+                .small_button("+ Diashow")
+                .on_hover_text("Mehrere Bilder als ein Element, auf Wunsch automatisch weiterschalten")
+                .clicked()
+                && let Some(paths) = self.pick_image_paths()
+            {
+                let title = format!("Diashow ({} Bilder)", paths.len());
+                self.add_item(ScheduleItem::Slideshow { paths, title, seconds: 0 });
+            }
             if ui.small_button("+ Überschrift").clicked() {
                 self.text_dialog = Some(TextDialog::new(true));
             }
@@ -427,9 +467,14 @@ impl SongStreamerApp {
                 d.edit_index = Some(i);
                 self.text_dialog = Some(d);
             }
-            Some(ScheduleItem::Bible { reference, bible }) => {
+            Some(ScheduleItem::Bible {
+                reference,
+                bible,
+                parallel,
+            }) => {
                 let mut d = BibleDialog::new(Some(bible));
                 d.reference = reference;
+                d.parallel = parallel;
                 d.edit_index = Some(i);
                 self.bible_dialog = Some(d);
             }
@@ -446,6 +491,17 @@ impl SongStreamerApp {
                 d.device = Some(device);
                 d.edit_index = Some(i);
                 self.camera_dialog = Some(d);
+            }
+            Some(ScheduleItem::Slideshow { title, seconds, .. }) => {
+                if let Some(paths) = self.pick_image_paths() {
+                    self.schedule.items[i] = ScheduleItem::Slideshow {
+                        paths,
+                        title,
+                        seconds,
+                    };
+                    self.schedule_dirty = true;
+                    self.rebuild_slides();
+                }
             }
             Some(ScheduleItem::Clock { .. }) => {
                 self.status = "Uhr-Darstellung: Extras → Einstellungen → Uhr".into();
@@ -478,6 +534,18 @@ impl SongStreamerApp {
             .set_directory(self.settings.backgrounds_dir())
             .pick_file()
             .filter(|p| is_image_path(p))
+    }
+
+    fn pick_image_paths(&self) -> Option<Vec<std::path::PathBuf>> {
+        let mut paths: Vec<_> = rfd::FileDialog::new()
+            .add_filter("Bilder", &["jpg", "jpeg", "png", "bmp", "gif", "webp"])
+            .set_directory(self.settings.backgrounds_dir())
+            .pick_files()?
+            .into_iter()
+            .filter(|p| is_image_path(p))
+            .collect();
+        paths.sort();
+        (!paths.is_empty()).then_some(paths)
     }
 
     fn pick_image(&mut self) {
@@ -611,6 +679,20 @@ impl SongStreamerApp {
                 if !matches!(item, ScheduleItem::Header { .. }) && ui.button("Bearbeiten").clicked()
                 {
                     self.edit_item(sel);
+                }
+                if let ScheduleItem::Slideshow { seconds, .. } = &item {
+                    let mut s = *seconds;
+                    ui.label("Automatisch weiter alle");
+                    if ui
+                        .add(egui::DragValue::new(&mut s).range(0..=600).suffix(" s"))
+                        .on_hover_text("0 = von Hand weiterschalten; sonst läuft die Diashow in Schleife")
+                        .changed()
+                        && let Some(ScheduleItem::Slideshow { seconds, .. }) =
+                            self.schedule.items.get_mut(sel)
+                    {
+                        *seconds = s;
+                        self.schedule_dirty = true;
+                    }
                 }
             });
             ui.separator();
@@ -884,7 +966,20 @@ impl SongStreamerApp {
 
             ui.add_space(10.0);
             ui.separator();
-            if !self.output_open {
+            for i in 0..self.outputs.len().min(self.settings.outputs.len()) {
+                let rt = &self.outputs[i];
+                let cfg = &self.settings.outputs[i];
+                if let Some(err) = &rt.error {
+                    ui.colored_label(
+                        egui::Color32::from_rgb(230, 120, 80),
+                        format!("{}: {err}", cfg.name),
+                    );
+                } else if rt.open && cfg.kind == OutputKind::Ndi {
+                    let n = rt.ndi.as_ref().map_or(0, |s| s.connections());
+                    ui.weak(format!("📡 NDI „{}“ sendet – {n} Empfänger", cfg.name));
+                }
+            }
+            if !self.any_output_open() {
                 ui.weak("Das Ausgabefenster ist geschlossen. Oben „📺 Ausgabe“ öffnen, auf den Beamer ziehen, dann F11 oder Doppelklick für Vollbild.");
             }
         }
