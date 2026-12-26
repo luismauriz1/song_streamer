@@ -115,14 +115,19 @@ per Cross-Compiling mit MinGW). Builds von `main` werden nach Artifactory hochge
 `songstreamer/<Version>/<Build-Nr>/`. Die Mac-App lässt sich nur auf einem Mac bauen
 (`packaging/macos/build_app.sh`).
 
-Einmalig auf dem Agent:
+Läuft Jenkins im Docker-Container, gehören die Build-Werkzeuge ins Jenkins-Image:
 
-```
-sudo apt install build-essential pkg-config curl zip nasm mingw-w64 \
-                 clang libclang-dev libfontconfig1-dev
+```dockerfile
+FROM jenkins/jenkins:lts-jdk21
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential pkg-config curl zip nasm mingw-w64 \
+        clang libclang-dev libfontconfig1-dev \
+    && rm -rf /var/lib/apt/lists/*
+USER jenkins
 ```
 
-Rust installiert die Pipeline beim ersten Lauf selbst. In Jenkins werden ein
+Rust installiert die Pipeline beim ersten Lauf selbst (nach `$HOME/.cargo`, im Container also ins Jenkins-Volume). In Jenkins werden ein
 Credential `artifactory` (Benutzername + Zugangs-Token) und ein Multibranch-Pipeline-Job
 auf dieses Repository gebraucht; GitHub meldet Pushes per Webhook an `/github-webhook/`.
 

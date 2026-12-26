@@ -4,8 +4,8 @@
 //   Tests → Linux-Build → Windows-Build (Cross-Compiling mit MinGW)
 //   → Upload nach Artifactory (nur Branch main).
 //
-// Einmalig auf dem Agent installieren (siehe README, Abschnitt "CI/CD"):
-//   sudo apt install build-essential pkg-config curl zip nasm mingw-w64 \
+// Benötigte Pakete im Jenkins-Image bzw. auf dem Agent (siehe README, Abschnitt "CI/CD"):
+//   apt-get install build-essential pkg-config curl zip nasm mingw-w64 \
 //                    clang libclang-dev libfontconfig1-dev
 // Rust richtet die Pipeline beim ersten Lauf selbst ein (rustup im Jenkins-Benutzer).
 
@@ -20,7 +20,7 @@ pipeline {
 
     environment {
         // Basis-URL der Artifactory-REST-Schnittstelle und Ziel-Repository (Typ "Generic").
-        ART_URL  = 'https://artifactory.luispalle.de/artifactory'
+        ART_URL  = 'https://artifacts.luispalle.de/artifactory'
         ART_REPO = 'songstreamer'
         CARGO_TERM_COLOR = 'never'
     }
@@ -39,7 +39,7 @@ pipeline {
                     rustup target add x86_64-pc-windows-gnu
                     for tool in cc pkg-config zip nasm x86_64-w64-mingw32-gcc clang; do
                         command -v "$tool" >/dev/null 2>&1 \
-                            || { echo "Fehlt auf dem Agent: $tool (siehe Kopf des Jenkinsfile)"; exit 1; }
+                            || { echo "Fehlt auf dem Agent: $tool (im Jenkins-Image installieren, siehe Kopf des Jenkinsfile)"; exit 1; }
                     done
                     rustc --version
                     cargo --version
