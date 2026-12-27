@@ -70,8 +70,10 @@ Unter **Extras → Einstellungen → Ausgaben** lassen sich beliebig viele Ausga
 Fenster (Beamer, Fernseher, zweiter Beamer) und **NDI-Quellen** für OBS Studio, vMix oder
 Videomischer. Jede Ausgabe hat einen Inhalt – *Alles (wie Beamer)*, *Nur Text, transparent*
 (zum Einblenden über ein Kamerabild) oder *Bauchbinde unten*; bei *Alles* wahlweise
-*ohne Hintergrundbild* (nur die Hintergrundfarbe) – sowie Projektionsgröße und
-Verschiebung, falls das Beamerbild zu groß ist. Ein- und ausschalten im Menü **Ausgabe**; der
+*ohne Hintergrundbild* (nur die Hintergrundfarbe) – oder den *Stage-Monitor* (Bühnenansicht) sowie Projektionsgröße und
+Verschiebung, falls das Beamerbild zu groß ist. Fenster-Ausgaben lassen sich einem **Bildschirm**
+fest zuordnen und mit **„Beim Einschalten Vollbild“** ohne Fensterrahmen öffnen – z. B. Ausgabe 1 =
+Bildschirm 3 (Beamer), Ausgabe 2 = NDI, Ausgabe 3 = Stage-Monitor auf Bildschirm 2. Ein- und ausschalten im Menü **Ausgabe**; der
 Knopf „📺 Ausgabe“ schaltet alle gleichzeitig.
 
 NDI braucht die kostenlose NDI-Laufzeit (in den „NDI Tools“ von ndi.video oder im NDI SDK).
@@ -142,6 +144,7 @@ Bildschirmaufnahme-Berechtigung prüfen. Optional sind `SONGSTREAMER_DEMO_ITEM`,
 `SONGSTREAMER_DEMO_OVERLAY`, `SONGSTREAMER_DEMO_STAGE=1` (zusätzlich `stage.png`),
 `SONGSTREAMER_DEMO_CLOCK=1`, `SONGSTREAMER_DEMO_DOC=<datei>`, `SONGSTREAMER_DEMO_SELECT` und
 `SONGSTREAMER_SHOT_DELAY` (Sekunden bis zum Screenshot, Standard 3).
+`SONGSTREAMER_DEMO_OUTPUT=stage` zeigt die erste Ausgabe als Stage-Monitor im Vollbild auf Bildschirm 1.
 `SONGSTREAMER_DEMO_NDI=full,plain,text,lower` legt NDI-Ausgaben an, `SONGSTREAMER_NDI_DUMP=<ordner>` speichert
 deren Bild als `ndi<n>.png` (auch ohne NDI-Laufzeit), `SONGSTREAMER_DEMO_PARALLEL=<bibel.xml>` zeigt den
 Demo-Psalm mit zweiter Übersetzung.
@@ -161,7 +164,7 @@ FROM jenkins/jenkins:lts-jdk21
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential pkg-config curl zip nasm mingw-w64 \
-        clang libclang-dev libfontconfig1-dev libasound2-dev \
+        clang libclang-dev libfontconfig1-dev libasound2-dev libxcb1-dev libxcb-randr0-dev \
     && rm -rf /var/lib/apt/lists/*
 USER jenkins
 ```

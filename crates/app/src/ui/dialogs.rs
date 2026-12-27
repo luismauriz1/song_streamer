@@ -993,6 +993,38 @@ impl SongStreamerApp {
                                 });
                             ui.end_row();
                         }
+                        if o.kind == OutputKind::Window {
+                            ui.label("Bildschirm");
+                            let current = o
+                                .monitor
+                                .and_then(|m| self.monitors.get(m.wrapping_sub(1)))
+                                .map_or_else(
+                                    || match o.monitor {
+                                        Some(m) => format!("Bildschirm {m} (nicht angeschlossen)"),
+                                        None => "Wo das Fenster zuletzt war".to_string(),
+                                    },
+                                    |m| m.label.clone(),
+                                );
+                            egui::ComboBox::from_id_salt(("output_monitor", i))
+                                .selected_text(current)
+                                .width(300.0)
+                                .show_ui(ui, |ui| {
+                                    ui.selectable_value(&mut o.monitor, None, "Wo das Fenster zuletzt war");
+                                    for (n, m) in self.monitors.iter().enumerate() {
+                                        ui.selectable_value(&mut o.monitor, Some(n + 1), &m.label);
+                                    }
+                                });
+                            ui.end_row();
+                            ui.label("");
+                            ui.checkbox(&mut o.fullscreen, "Beim Einschalten Vollbild (ohne Fensterrahmen)");
+                            ui.end_row();
+                        }
+                        if o.content == OutputContent::Stage {
+                            ui.label("");
+                            ui.weak("Countdown und Nachrichten steuerst du rechts unter „Stage-Monitor“.");
+                            ui.end_row();
+                            return;
+                        }
                         ui.label("Projektionsgröße");
                         ui.add(egui::Slider::new(&mut o.scale_percent, 50..=100).suffix(" %"));
                         ui.end_row();
@@ -1018,11 +1050,15 @@ impl SongStreamerApp {
             if after.kind != before.kind
                 || after.name != before.name
                 || after.resolution != before.resolution
+                || after.monitor != before.monitor
             {
                 // Recreate the window / NDI source with the new settings.
                 let was_open = self.outputs[i].open;
                 self.set_output_open(i, false);
-                self.outputs[i].open = was_open;
+                if was_open {
+                    self.outputs[i].skip_frame = true;
+                    self.set_output_open(i, true);
+                }
             }
         }
         if let Some(i) = remove {
@@ -1037,6 +1073,13 @@ impl SongStreamerApp {
                 ..OutputConfig::default()
             });
             self.sync_outputs();
+        }
+        if ui
+            .button("Bildschirme neu erkennen")
+            .on_hover_text("Nach dem Anschließen oder Abziehen eines Beamers")
+            .clicked()
+        {
+            self.monitors = crate::monitors::list();
         }
         match crate::ndi::runtime() {
             Ok(lib) => ui.weak(format!("NDI-Laufzeit gefunden: {}", lib.path.display())),

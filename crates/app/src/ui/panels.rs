@@ -68,6 +68,7 @@ impl SongStreamerApp {
                     }
                     ui.separator();
                     if ui.button("Ausgaben einrichten…").clicked() {
+                        self.monitors = crate::monitors::list();
                         self.settings_open = true;
                         self.settings_tab_outputs = true;
                     }

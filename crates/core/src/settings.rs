@@ -107,19 +107,23 @@ pub enum OutputContent {
     TextOnly,
     /// Text in a band at the bottom ("Bauchbinde"), transparent above.
     LowerThird,
+    /// The stage view: current and next slide, clock, countdown, messages.
+    Stage,
 }
 
 impl OutputContent {
-    pub const ALL: [OutputContent; 3] = [
+    pub const ALL: [OutputContent; 4] = [
         OutputContent::Full,
         OutputContent::TextOnly,
         OutputContent::LowerThird,
+        OutputContent::Stage,
     ];
     pub fn label(self) -> &'static str {
         match self {
             OutputContent::Full => "Alles (wie Beamer)",
             OutputContent::TextOnly => "Nur Text, transparent",
             OutputContent::LowerThird => "Bauchbinde unten",
+            OutputContent::Stage => "Stage-Monitor (Bühne)",
         }
     }
 }
@@ -141,6 +145,11 @@ pub struct OutputConfig {
     /// Leave out background images (only the plain background colour), e.g. when the
     /// stream already has its own background.
     pub hide_background_image: bool,
+    /// Screen for window outputs (1-based, in the order of the screen list); None = where
+    /// the window was last.
+    pub monitor: Option<usize>,
+    /// Window outputs go fullscreen (no frame) when switched on.
+    pub fullscreen: bool,
     /// Remembered window position/size (logical pixels).
     pub rect: Option<[f32; 4]>,
 }
@@ -155,6 +164,8 @@ impl Default for OutputConfig {
             offset_percent: [0, 0],
             resolution: [1920, 1080],
             hide_background_image: false,
+            monitor: None,
+            fullscreen: false,
             rect: None,
         }
     }

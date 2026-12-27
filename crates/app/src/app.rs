@@ -52,6 +52,8 @@ pub struct SongStreamerApp {
 
     /// Run-time state per configured output (windows and NDI sources).
     pub outputs: Vec<crate::outputs::OutputRuntime>,
+    /// Connected screens (refreshed when the output settings are opened).
+    pub monitors: Vec<crate::monitors::Monitor>,
     /// GPU access for window-less outputs (NDI).
     pub render_state: Option<eframe::egui_wgpu::RenderState>,
 
@@ -118,6 +120,7 @@ impl SongStreamerApp {
             previous_scene: None,
             textures: TextureCache::default(),
             outputs: Vec::new(),
+            monitors: crate::monitors::list(),
             render_state: cc.wgpu_render_state.clone(),
             search: String::new(),
             overlay_input: String::new(),
@@ -221,7 +224,16 @@ impl SongStreamerApp {
             self.selected = Some(sel);
         }
         self.sync_outputs();
-        self.outputs[0].open = true;
+        // SONGSTREAMER_DEMO_OUTPUT=stage: first output shows the stage view, fullscreen on
+        // screen 1 (tests screen placement and the stage content).
+        if std::env::var("SONGSTREAMER_DEMO_OUTPUT").as_deref() == Ok("stage") {
+            let o = &mut self.settings.outputs[0];
+            o.content = OutputContent::Stage;
+            o.monitor = Some(1);
+            o.fullscreen = true;
+        }
+        self.outputs[0].open = false;
+        self.set_output_open(0, true);
         // SONGSTREAMER_DEMO_NDI=full|text|lower: extra NDI outputs for testing.
         if let Ok(kinds) = std::env::var("SONGSTREAMER_DEMO_NDI") {
             use songstreamer_core::settings::{OutputConfig, OutputKind};
@@ -775,6 +787,20 @@ impl SongStreamerApp {
             .unwrap_or_default()
     }
 
+    /// What the stage monitor shows (also used by outputs with content "Stage-Monitor").
+    pub fn stage_view(&self) -> crate::stage::StageView<'_> {
+        crate::stage::StageView {
+            current: self.live_slide(),
+            next: self.next_slide(),
+            item_title: self.live_item_title(),
+            mode: self.presentation.mode,
+            overlay_on_output: self.presentation.overlay.is_some(),
+            message: self.stage.message.as_deref(),
+            countdown: self.stage.remaining_secs(),
+            clock: chrono::Local::now().format("%H:%M").to_string(),
+        }
+    }
+
     fn show_stage(&mut self, ctx: &egui::Context) {
         if !self.stage.open {
             return;
@@ -810,16 +836,7 @@ impl SongStreamerApp {
             }
             self.handle_keys(&sctx);
 
-            let view = crate::stage::StageView {
-                current: self.live_slide(),
-                next: self.next_slide(),
-                item_title: self.live_item_title(),
-                mode: self.presentation.mode,
-                overlay_on_output: self.presentation.overlay.is_some(),
-                message: self.stage.message.as_deref(),
-                countdown: self.stage.remaining_secs(),
-                clock: chrono::Local::now().format("%H:%M").to_string(),
-            };
+            let view = self.stage_view();
             let rect = ui.max_rect();
             crate::stage::paint_stage(ui.painter(), rect, &view);
             let resp = ui.interact(rect, ui.scope_id().with("stage-area"), egui::Sense::click());
@@ -861,7 +878,12 @@ impl eframe::App for SongStreamerApp {
         self.ndi_paint(&ctx);
         self.show_output_windows(&ctx);
         self.show_stage(&ctx);
-        if self.stage.open || self.stage.is_running() || self.clock_visible() {
+        let stage_output = self
+            .outputs
+            .iter()
+            .zip(&self.settings.outputs)
+            .any(|(rt, c)| rt.open && c.content == OutputContent::Stage);
+        if self.stage.open || stage_output || self.stage.is_running() || self.clock_visible() {
             // Clock and countdown tick every second.
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
         }

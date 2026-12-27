@@ -6,7 +6,8 @@
 //
 // Benötigte Pakete im Jenkins-Image bzw. auf dem Agent (siehe README, Abschnitt "CI/CD"):
 //   apt-get install build-essential pkg-config curl zip nasm mingw-w64 \
-//                    clang libclang-dev libfontconfig1-dev libasound2-dev
+//                    clang libclang-dev libfontconfig1-dev libasound2-dev \
+//                    libxcb1-dev libxcb-randr0-dev
 // Rust richtet die Pipeline beim ersten Lauf selbst ein (rustup im Jenkins-Benutzer).
 
 pipeline {

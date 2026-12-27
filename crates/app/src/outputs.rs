@@ -24,6 +24,8 @@ pub struct OutputRuntime {
     pending: Option<(Vec<ClippedShape>, f32, bool)>,
     pub error: Option<String>,
     frames_seen: u32,
+    /// Leave the window closed for one frame, so it is created anew (e.g. on another screen).
+    pub skip_frame: bool,
 }
 
 pub fn output_viewport_id(index: usize) -> ViewportId {
@@ -70,9 +72,18 @@ impl SongStreamerApp {
     }
 
     pub fn set_output_open(&mut self, index: usize, open: bool) {
+        let fullscreen = self
+            .settings
+            .outputs
+            .get(index)
+            .is_some_and(|c| c.kind == OutputKind::Window && c.fullscreen);
         let Some(rt) = self.outputs.get_mut(index) else {
             return;
         };
+        if open && !rt.open && fullscreen {
+            rt.fullscreen = true;
+            rt.fullscreen_cmd = Some(true);
+        }
         rt.open = open;
         if !open {
             rt.fullscreen = false;
@@ -113,6 +124,10 @@ impl SongStreamerApp {
     /// Show all open output windows.
     pub fn show_output_windows(&mut self, ctx: &egui::Context) {
         for i in 0..self.outputs.len().min(self.settings.outputs.len()) {
+            if std::mem::take(&mut self.outputs[i].skip_frame) {
+                ctx.request_repaint();
+                continue;
+            }
             if self.outputs[i].open && self.settings.outputs[i].kind == OutputKind::Window {
                 self.show_output_window(ctx, i);
             }
@@ -124,7 +139,17 @@ impl SongStreamerApp {
         let mut builder = ViewportBuilder::default()
             .with_title(format!("SongStreamer – {}", config.name))
             .with_inner_size([960.0, 540.0]);
-        if let Some([x, y, w, h]) = config.rect {
+        let monitor = config
+            .monitor
+            .and_then(|m| self.monitors.get(m.wrapping_sub(1)))
+            .cloned();
+        if let Some(m) = monitor {
+            // Centred on the chosen screen; fullscreen then fills exactly that screen.
+            let size = (m.size * 0.5).max(vec2(320.0, 180.0));
+            builder = builder
+                .with_position(m.center - size / 2.0)
+                .with_inner_size(size);
+        } else if let Some([x, y, w, h]) = config.rect {
             builder = builder.with_position([x, y]).with_inner_size([w, h]);
         }
         ctx.show_viewport_immediate(output_viewport_id(index), builder, |ui, _class| {
@@ -156,14 +181,7 @@ impl SongStreamerApp {
             let full = ui.max_rect();
             let painter = ui.painter().clone();
             painter.rect_filled(full, 0.0, Color32::BLACK);
-            let rect = projection_rect(&config, full);
-            self.paint_live_as(
-                &octx,
-                &painter.with_clip_rect(rect),
-                rect,
-                config.content,
-                !config.hide_background_image,
-            );
+            self.paint_output(&octx, &painter, full, &config);
             let resp = ui.interact(
                 full,
                 ui.scope_id().with("output-area"),
@@ -173,6 +191,29 @@ impl SongStreamerApp {
                 self.toggle_output_fullscreen(index);
             }
         });
+    }
+
+    /// Paint what an output shows into `full` (its whole area).
+    fn paint_output(
+        &mut self,
+        ctx: &egui::Context,
+        painter: &egui::Painter,
+        full: Rect,
+        config: &OutputConfig,
+    ) {
+        if config.content == OutputContent::Stage {
+            let view = self.stage_view();
+            crate::stage::paint_stage(painter, full, &view);
+            return;
+        }
+        let rect = projection_rect(config, full);
+        self.paint_live_as(
+            ctx,
+            &painter.with_clip_rect(rect),
+            rect,
+            config.content,
+            !config.hide_background_image,
+        );
     }
 
     /// NDI, part 1 (start of the frame): render last frame's shapes, send finished frames.
@@ -249,19 +290,15 @@ impl SongStreamerApp {
             let [w, h] = config.resolution;
             let full = Rect::from_min_size(pos2(0.0, 0.0), vec2(w as f32 / ppp, h as f32 / ppp));
             let layer = LayerId::new(Order::Background, Id::NULL.with(("songstreamer-ndi", i)));
-            let transparent = config.content != OutputContent::Full;
+            let transparent = matches!(
+                config.content,
+                OutputContent::TextOnly | OutputContent::LowerThird
+            );
             let painter = egui::Painter::new(ctx.clone(), layer, full);
             if !transparent {
                 painter.rect_filled(full, 0.0, Color32::BLACK);
             }
-            let rect = projection_rect(&config, full);
-            self.paint_live_as(
-                ctx,
-                &painter.with_clip_rect(rect),
-                rect,
-                config.content,
-                !config.hide_background_image,
-            );
+            self.paint_output(ctx, &painter, full, &config);
             // Take the shapes out again so they never appear in the main window.
             let shapes: Vec<ClippedShape> = ctx.graphics_mut(|g| {
                 std::mem::take(g.entry(layer))
