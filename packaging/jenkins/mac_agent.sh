@@ -26,7 +26,7 @@ xcode-select -p >/dev/null 2>&1 || { echo "Xcode-Werkzeuge fehlen: xcode-select 
 umask 077
 mkdir -p "$DIR" "$HOME/Library/LaunchAgents"
 if [[ ! -s "$DIR/secret" ]]; then
-  read -r -s -p "Secret des Nodes „$NODE“ (wird nicht angezeigt): " SECRET; echo
+  read -r -s -p "Secret des Nodes „${NODE}“ (wird nicht angezeigt): " SECRET; echo
   [[ "$SECRET" =~ ^[0-9a-f]{64}$ ]] || { echo "Das sieht nicht nach einem Secret aus (64 Zeichen, 0-9 und a-f)."; exit 1; }
   printf '%s' "$SECRET" > "$DIR/secret"
 fi
@@ -62,7 +62,7 @@ launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
 : > "$DIR/agent.log"
 for _ in 1 2 3 4 5; do launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null && break; sleep 1; done
 for _ in $(seq 20); do
-  if grep -q "Connected" "$DIR/agent.log"; then echo "✓ Agent „$NODE“ ist mit Jenkins verbunden."; exit 0; fi
+  if grep -q "Connected" "$DIR/agent.log"; then echo "✓ Agent „${NODE}“ ist mit Jenkins verbunden."; exit 0; fi
   sleep 1
 done
 echo "Noch keine Verbindung. Letzte Meldungen:"; tail -5 "$DIR/agent.log"
