@@ -157,7 +157,13 @@ impl SongStreamerApp {
             let painter = ui.painter().clone();
             painter.rect_filled(full, 0.0, Color32::BLACK);
             let rect = projection_rect(&config, full);
-            self.paint_live_as(&octx, &painter.with_clip_rect(rect), rect, config.content);
+            self.paint_live_as(
+                &octx,
+                &painter.with_clip_rect(rect),
+                rect,
+                config.content,
+                !config.hide_background_image,
+            );
             let resp = ui.interact(
                 full,
                 ui.scope_id().with("output-area"),
@@ -249,7 +255,13 @@ impl SongStreamerApp {
                 painter.rect_filled(full, 0.0, Color32::BLACK);
             }
             let rect = projection_rect(&config, full);
-            self.paint_live_as(ctx, &painter.with_clip_rect(rect), rect, config.content);
+            self.paint_live_as(
+                ctx,
+                &painter.with_clip_rect(rect),
+                rect,
+                config.content,
+                !config.hide_background_image,
+            );
             // Take the shapes out again so they never appear in the main window.
             let shapes: Vec<ClippedShape> = ctx.graphics_mut(|g| {
                 std::mem::take(g.entry(layer))

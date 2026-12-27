@@ -68,6 +68,8 @@ pub struct Renderer<'a> {
     pub cameras: &'a HashMap<String, egui::TextureHandle>,
     /// What to show: everything, or only the text for keying in a stream.
     pub content: OutputContent,
+    /// Paint background images (theme and per song); off = background colour only.
+    pub background_images: bool,
 }
 
 impl Renderer<'_> {
@@ -296,6 +298,9 @@ impl Renderer<'_> {
 
     fn paint_background(&mut self, painter: &Painter, rect: Rect, slide: Option<&SlideContent>) {
         painter.rect_filled(rect, 0.0, rgb(self.theme.background_color));
+        if !self.background_images {
+            return;
+        }
         let image = slide
             .and_then(|s| s.background.clone())
             .or_else(|| self.theme.background_image.clone());

@@ -69,7 +69,8 @@ wählen. Bibeln: Zefania-XML-Dateien in `Bibles` legen.
 Unter **Extras → Einstellungen → Ausgaben** lassen sich beliebig viele Ausgaben anlegen:
 Fenster (Beamer, Fernseher, zweiter Beamer) und **NDI-Quellen** für OBS Studio, vMix oder
 Videomischer. Jede Ausgabe hat einen Inhalt – *Alles (wie Beamer)*, *Nur Text, transparent*
-(zum Einblenden über ein Kamerabild) oder *Bauchbinde unten* – sowie Projektionsgröße und
+(zum Einblenden über ein Kamerabild) oder *Bauchbinde unten*; bei *Alles* wahlweise
+*ohne Hintergrundbild* (nur die Hintergrundfarbe) – sowie Projektionsgröße und
 Verschiebung, falls das Beamerbild zu groß ist. Ein- und ausschalten im Menü **Ausgabe**; der
 Knopf „📺 Ausgabe“ schaltet alle gleichzeitig.
 
@@ -141,7 +142,7 @@ Bildschirmaufnahme-Berechtigung prüfen. Optional sind `SONGSTREAMER_DEMO_ITEM`,
 `SONGSTREAMER_DEMO_OVERLAY`, `SONGSTREAMER_DEMO_STAGE=1` (zusätzlich `stage.png`),
 `SONGSTREAMER_DEMO_CLOCK=1`, `SONGSTREAMER_DEMO_DOC=<datei>`, `SONGSTREAMER_DEMO_SELECT` und
 `SONGSTREAMER_SHOT_DELAY` (Sekunden bis zum Screenshot, Standard 3).
-`SONGSTREAMER_DEMO_NDI=full,text,lower` legt NDI-Ausgaben an, `SONGSTREAMER_NDI_DUMP=<ordner>` speichert
+`SONGSTREAMER_DEMO_NDI=full,plain,text,lower` legt NDI-Ausgaben an, `SONGSTREAMER_NDI_DUMP=<ordner>` speichert
 deren Bild als `ndi<n>.png` (auch ohne NDI-Laufzeit), `SONGSTREAMER_DEMO_PARALLEL=<bibel.xml>` zeigt den
 Demo-Psalm mit zweiter Übersetzung.
 

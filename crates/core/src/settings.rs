@@ -138,6 +138,9 @@ pub struct OutputConfig {
     pub offset_percent: [i8; 2],
     /// Resolution of NDI sources.
     pub resolution: [u32; 2],
+    /// Leave out background images (only the plain background colour), e.g. when the
+    /// stream already has its own background.
+    pub hide_background_image: bool,
     /// Remembered window position/size (logical pixels).
     pub rect: Option<[f32; 4]>,
 }
@@ -151,6 +154,7 @@ impl Default for OutputConfig {
             scale_percent: 100,
             offset_percent: [0, 0],
             resolution: [1920, 1080],
+            hide_background_image: false,
             rect: None,
         }
     }

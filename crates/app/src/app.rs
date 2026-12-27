@@ -237,6 +237,7 @@ impl SongStreamerApp {
                     name: format!("SongStreamer {k}"),
                     kind: OutputKind::Ndi,
                     content,
+                    hide_background_image: k == "plain",
                     resolution: [1280, 720],
                     ..OutputConfig::default()
                 });
@@ -656,7 +657,7 @@ impl SongStreamerApp {
 
     /// Paint the live output (with cross-fade and overlay) into `rect`.
     pub fn paint_live(&mut self, ctx: &egui::Context, painter: &egui::Painter, rect: egui::Rect) {
-        self.paint_live_as(ctx, painter, rect, OutputContent::Full);
+        self.paint_live_as(ctx, painter, rect, OutputContent::Full, true);
     }
 
     /// Paint the live output as a given output kind shows it.
@@ -666,6 +667,7 @@ impl SongStreamerApp {
         painter: &egui::Painter,
         rect: egui::Rect,
         content: OutputContent,
+        background_images: bool,
     ) {
         let fade = self
             .previous_scene
@@ -678,6 +680,7 @@ impl SongStreamerApp {
             clock: &self.clock,
             cameras: &self.cameras.textures,
             content,
+            background_images,
         };
         match fade {
             Some((old, t)) => {
@@ -715,6 +718,7 @@ impl SongStreamerApp {
             clock: &self.clock,
             cameras: &self.cameras.textures,
             content: OutputContent::Full,
+            background_images: true,
         }
         .paint_scene(painter, rect, &scene, 1.0);
     }

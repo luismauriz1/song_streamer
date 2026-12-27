@@ -972,6 +972,12 @@ impl SongStreamerApp {
                                 }
                             });
                         ui.end_row();
+                        if o.content == OutputContent::Full {
+                            ui.label("");
+                            ui.checkbox(&mut o.hide_background_image, "Ohne Hintergrundbild")
+                                .on_hover_text("Nur die Hintergrundfarbe statt Bild – „Nur Text, transparent“ lässt auch die Farbe weg");
+                            ui.end_row();
+                        }
                         if o.kind == OutputKind::Ndi {
                             ui.label("Auflösung");
                             egui::ComboBox::from_id_salt(("output_res", i))
