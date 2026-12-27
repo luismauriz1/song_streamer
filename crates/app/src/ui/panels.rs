@@ -4,7 +4,7 @@
 use egui::{Align, Color32, Layout, Panel, RichText, ScrollArea, Sense, Vec2, vec2};
 use songstreamer_core::presentation::DisplayMode;
 use songstreamer_core::schedule::{
-    AUDIO_EXTENSIONS, ScheduleItem, VIDEO_EXTENSIONS, is_image_path,
+    AUDIO_EXTENSIONS, ScheduleItem, VIDEO_EXTENSIONS, is_image_path, is_video_path,
 };
 use songstreamer_core::settings::OutputKind;
 
@@ -13,6 +13,7 @@ use crate::render::{fit_16_9, tile_border};
 use crate::ui::dialogs::{BibleDialog, CameraDialog, SongEditor, TextDialog};
 use songstreamer_core::documents::{DOCUMENT_EXTENSIONS, is_document_path};
 
+const MANUAL_URL: &str = "https://github.com/luismauriz1/song_streamer/blob/main/docs/ANLEITUNG.md";
 const LIVE_RED: Color32 = Color32::from_rgb(220, 50, 50);
 
 enum ScheduleAction {
@@ -112,6 +113,13 @@ impl SongStreamerApp {
                 ui.menu_button("Extras", |ui| {
                     if ui.button("Einstellungen…").clicked() {
                         self.settings_open = true;
+                    }
+                    if ui
+                        .button("📖 Anleitung öffnen")
+                        .on_hover_text("Öffnet die Bedienungsanleitung im Browser")
+                        .clicked()
+                    {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(MANUAL_URL));
                     }
                     if ui.button("Tastenkürzel…").clicked() {
                         self.help_open = true;
@@ -379,6 +387,9 @@ impl SongStreamerApp {
             if ui.small_button("+ Countdown").on_hover_text("Zählt für die Gemeinde herunter, z. B. bis zum Beginn").clicked() {
                 self.countdown_dialog = Some(Default::default());
             }
+            if ui.small_button("+ Eigene Folien").on_hover_text("Folien frei gestalten: Text, Formen und Bilder").clicked() {
+                self.designer = Some(crate::ui::designer::Designer::new());
+            }
             if ui.small_button("+ Uhr").on_hover_text("Große Uhr mit Datum, z. B. vor Gottesdienstbeginn").clicked() {
                 self.add_item(ScheduleItem::Clock { title: "Uhr".into() });
             }
@@ -586,6 +597,9 @@ impl SongStreamerApp {
                     self.schedule_dirty = true;
                     self.rebuild_slides();
                 }
+            }
+            Some(ScheduleItem::Design { title, slides }) => {
+                self.designer = Some(crate::ui::designer::Designer::edit(i, title, slides));
             }
             Some(ScheduleItem::Countdown {
                 title,
@@ -1038,6 +1052,19 @@ impl SongStreamerApp {
                     });
             });
         }
+        if !self.settings.templates.is_empty() {
+            ui.horizontal(|ui| {
+                ui.label("Vorlage");
+                egui::ComboBox::from_id_salt("entry_template")
+                    .selected_text(entry.template.as_deref().unwrap_or("Standard"))
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut entry.template, None, "Standard");
+                        for t in &self.settings.templates {
+                            ui.selectable_value(&mut entry.template, Some(t.name.clone()), &t.name);
+                        }
+                    });
+            });
+        }
         ui.horizontal(|ui| {
             ui.label("Notiz");
             ui.add(
@@ -1047,12 +1074,57 @@ impl SongStreamerApp {
             );
         });
         if *entry != before {
-            let rebuild = entry.arrangement != before.arrangement;
+            let rebuild =
+                entry.arrangement != before.arrangement || entry.template != before.template;
             self.schedule_dirty = true;
             if rebuild {
                 self.rebuild_slides();
             }
         }
+    }
+
+    /// Change the background during the service, whatever slide is live.
+    fn background_controls(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.label("Hintergrund");
+            let name = self
+                .live_background
+                .as_deref()
+                .map_or("wie geplant".into(), file_title);
+            ui.menu_button(name, |ui| {
+                if ui.button("wie geplant").clicked() {
+                    self.live_background = None;
+                }
+                let mut files: Vec<_> = std::fs::read_dir(self.settings.backgrounds_dir())
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .map(|e| e.path())
+                    .filter(|p| {
+                        !p.file_name()
+                            .is_some_and(|n| n.to_string_lossy().starts_with('.'))
+                            && (is_image_path(p) || is_video_path(p))
+                    })
+                    .collect();
+                files.sort();
+                ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                    for p in files {
+                        if ui.button(file_title(&p)).clicked() {
+                            self.live_background = Some(p);
+                        }
+                    }
+                });
+                ui.separator();
+                if ui.button("Datei wählen…").clicked()
+                    && let Some(p) = pick_file(
+                        "Bilder und Videos",
+                        crate::ui::dialogs::BACKGROUND_EXTENSIONS,
+                    )
+                {
+                    self.live_background = Some(p);
+                }
+            });
+        });
     }
 
     /// Pick a message template and fill in its fields.
@@ -1370,6 +1442,7 @@ impl SongStreamerApp {
             });
 
             self.media_controls(ui);
+            self.background_controls(ui);
 
             ui.add_space(8.0);
             ui.label("Nächste Folie");

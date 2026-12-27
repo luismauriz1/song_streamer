@@ -87,6 +87,14 @@ impl Default for Theme {
     }
 }
 
+/// A named look that can be chosen per schedule item or per output.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Template {
+    pub name: String,
+    pub theme: Theme,
+}
+
 /// What the stage monitor shows besides the current slide.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -174,6 +182,12 @@ pub struct OutputConfig {
     /// Leave out background images (only the plain background colour), e.g. when the
     /// stream already has its own background.
     pub hide_background_image: bool,
+    /// Layers of this output that can be left out.
+    pub show_slide: bool,
+    pub show_messages: bool,
+    pub show_clock: bool,
+    /// Design template of this output; replaces the ones chosen in the schedule.
+    pub template: Option<String>,
     /// Screen for window outputs (1-based, in the order of the screen list); None = where
     /// the window was last.
     pub monitor: Option<usize>,
@@ -193,6 +207,10 @@ impl Default for OutputConfig {
             offset_percent: [0, 0],
             resolution: [1920, 1080],
             hide_background_image: false,
+            show_slide: true,
+            show_messages: true,
+            show_clock: true,
+            template: None,
             monitor: None,
             fullscreen: false,
             rect: None,
@@ -205,6 +223,7 @@ impl Default for OutputConfig {
 pub struct Settings {
     pub data_dir: PathBuf,
     pub theme: Theme,
+    pub templates: Vec<Template>,
     /// Default bible for new bible items.
     pub bible: Option<PathBuf>,
     pub show_translation: bool,
@@ -256,6 +275,7 @@ impl Default for Settings {
         Settings {
             data_dir: PathBuf::new(),
             theme: Theme::default(),
+            templates: Vec::new(),
             bible: None,
             show_translation: true,
             main_language: 1,
@@ -337,6 +357,13 @@ impl Settings {
             .map_err(|e| CoreError::io(path, e))
     }
 
+    /// The look for a template name; unknown names fall back to the standard look.
+    pub fn theme_for(&self, template: Option<&str>) -> &Theme {
+        template
+            .and_then(|n| self.templates.iter().find(|t| t.name == n))
+            .map_or(&self.theme, |t| &t.theme)
+    }
+
     /// Resolve a possibly relative (and possibly Windows-style) path against the data folder.
     pub fn resolve(&self, path: &str) -> PathBuf {
         let p = PathBuf::from(path.replace('\\', "/"));
@@ -357,6 +384,24 @@ mod tests {
         let s: Settings = serde_json::from_str(r#"{"show_translation": false}"#).unwrap();
         assert!(!s.show_translation);
         assert_eq!(s.theme, Theme::default());
+    }
+
+    #[test]
+    fn templates_and_layers() {
+        let mut s = Settings::default();
+        s.templates.push(Template {
+            name: "Predigt".into(),
+            theme: Theme {
+                font_size: 50.0,
+                ..Theme::default()
+            },
+        });
+        assert_eq!(s.theme_for(Some("Predigt")).font_size, 50.0);
+        assert_eq!(s.theme_for(Some("gelöscht")), &s.theme);
+        assert_eq!(s.theme_for(None), &s.theme);
+        // Outputs saved by older versions show all layers.
+        let o: OutputConfig = serde_json::from_str(r#"{"name":"Alt"}"#).unwrap();
+        assert!(o.show_slide && o.show_messages && o.show_clock);
     }
 
     #[test]

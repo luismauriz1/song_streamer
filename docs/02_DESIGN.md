@@ -214,6 +214,21 @@ Aufteilung auf Folien: höchstens ~350 Zeichen pro Folie, Verse werden nicht zer
 - Kein Login, kein Auslesen der SongSelect-Website: das ist nach den CCLI-Bedingungen nur Partnern
   über die offizielle Schnittstelle erlaubt.
 
+## 4.8 Medien, Akkorde, Planung und Gestaltung (Version 2.1 bis 3.0)
+
+- **Video:** ein FFmpeg-Prozess liefert Einzelbilder (PAM, RGBA, 30 Bilder/s, höchstens 1080p), ein
+  zweiter den Ton. Die Uhr folgt den abgespielten Tonabschnitten, ohne Ton der Systemzeit.
+- **Akkorde:** im Text als `[G]`, in der `.sng`-Datei als SongBeamer-Kopfzeile `#Chords` (Base64 aus
+  Spalte, Zeile, Akkord). `#Transpose` zählt Halbtöne. Nicht zuordenbare Tabellen bleiben unverändert.
+- **Arrangements:** Kopfzeile `#Arrangement=Name:Teil,Teil`, eine je Arrangement.
+- **Ablauf-Eintrag:** `ScheduleEntry` ergänzt jedes Element um `note`, `arrangement` und `template`.
+- **ChurchTools:** nur lesend über `/api/events`, `/agenda` und `/agenda/songs`, Kopfzeile
+  `Authorization: Login <Token>`, nur https, keine Weiterleitungen. Token im Klartext in `settings.json`.
+- **Eigene Folien:** `design::DesignSlide` mit Elementen (Text, Rechteck, Ellipse, Bild). Lage und Größe
+  sind Anteile der Folie, Schriftgrößen beziehen sich auf 1080 Pixel Höhe.
+- **Vorlagen:** `Settings::templates` (Name + `Theme`). Reihenfolge: Ausgabe, Element, Standard.
+- **Ebenen:** `OutputConfig::show_slide`, `show_messages`, `show_clock`; der Renderer bekommt sie als `Look`.
+
 ## 5. Rendering
 
 `render::paint(painter, rect, frame, theme, textures)` zeichnet ein 16:9-Bild in jedes Rechteck:

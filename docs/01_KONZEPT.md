@@ -61,7 +61,7 @@ Plattformen: macOS, Windows, Linux (ein Code-Stand).
    Kinderraum“, ohne die aktuelle Folie zu verlassen
 9. **Einstellungen**: Schriftart-Größe, Farben, Ränder, Datenordner; gespeichert als JSON
 
-### Phase 2 (später)
+### Phase 2 (bis auf die in der README genannten Punkte in 2.0 bis 3.0 umgesetzt)
 
 - Stage-Monitor (aktuelle + nächste Folie, Uhr, Countdown)
 - Fernsteuerung im LAN per Browser (Handy als Fernbedienung), OSC/MIDI

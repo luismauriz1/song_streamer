@@ -7,9 +7,10 @@ use egui::{
     Align, Align2, Color32, Context, FontId, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2, pos2,
     vec2,
 };
+use songstreamer_core::design::{DesignSlide, ElementKind, TextAlign};
 use songstreamer_core::presentation::DisplayMode;
 use songstreamer_core::schedule::is_video_path;
-use songstreamer_core::settings::{Corner, HAlign, OutputContent, Theme, VAlign};
+use songstreamer_core::settings::{Corner, HAlign, OutputContent, Settings, Theme, VAlign};
 use songstreamer_core::slides::{SlideContent, SlideKind};
 use std::collections::HashMap;
 
@@ -75,18 +76,59 @@ impl ClockText {
     }
 }
 
+/// What one output shows: content, layers and look.
+#[derive(Debug, Clone, Copy)]
+pub struct Look<'a> {
+    /// Everything, or only the text for keying in a stream.
+    pub content: OutputContent,
+    /// Paint background images (theme and per song); off = background colour only.
+    pub background_images: bool,
+    pub slide: bool,
+    pub messages: bool,
+    pub clock: bool,
+    /// Template of the output; wins over the one of the slide.
+    pub template: Option<&'a str>,
+}
+
+impl Default for Look<'_> {
+    fn default() -> Self {
+        Look {
+            content: OutputContent::Full,
+            background_images: true,
+            slide: true,
+            messages: true,
+            clock: true,
+            template: None,
+        }
+    }
+}
+
+impl<'a> From<&'a songstreamer_core::settings::OutputConfig> for Look<'a> {
+    fn from(c: &'a songstreamer_core::settings::OutputConfig) -> Self {
+        Look {
+            content: c.content,
+            background_images: !c.hide_background_image,
+            slide: c.show_slide,
+            messages: c.show_messages,
+            clock: c.show_clock,
+            template: c.template.as_deref(),
+        }
+    }
+}
+
 pub struct Renderer<'a> {
     pub ctx: &'a Context,
+    pub settings: &'a Settings,
+    pub look: Look<'a>,
+    /// Background chosen by hand during the service; replaces all others.
+    pub live_background: Option<&'a std::path::Path>,
+    /// Look of the slide being painted (set by `paint_scene`).
     pub theme: &'a Theme,
     pub textures: &'a mut TextureCache,
     pub media: &'a mut Media,
     pub clock: &'a ClockText,
     /// Latest frame per camera device.
     pub cameras: &'a HashMap<String, egui::TextureHandle>,
-    /// What to show: everything, or only the text for keying in a stream.
-    pub content: OutputContent,
-    /// Paint background images (theme and per song); off = background colour only.
-    pub background_images: bool,
 }
 
 impl Renderer<'_> {
@@ -95,7 +137,24 @@ impl Renderer<'_> {
         let mut painter = painter.with_clip_rect(rect.intersect(painter.clip_rect()));
         painter.multiply_opacity(opacity);
         let scale = rect.height() / REF_HEIGHT;
-        if self.content != OutputContent::Full {
+        // The logo belongs to the output, not to the slide that happens to be live.
+        let of_slide = scene
+            .slide
+            .as_ref()
+            .filter(|_| scene.mode != DisplayMode::Logo)
+            .and_then(|s| s.template.as_deref());
+        self.theme = self.settings.theme_for(self.look.template.or(of_slide));
+        let hidden;
+        let scene = if !self.look.slide && scene.mode == DisplayMode::Normal {
+            hidden = Scene {
+                slide: scene.slide.clone(),
+                mode: DisplayMode::BackgroundOnly,
+            };
+            &hidden
+        } else {
+            scene
+        };
+        if self.look.content != OutputContent::Full {
             self.paint_keyed(&painter, rect, scene, scale);
             return;
         }
@@ -135,6 +194,22 @@ impl Renderer<'_> {
                     );
                 }
             }
+            return;
+        }
+
+        if scene.mode == DisplayMode::Normal
+            && let Some(SlideContent {
+                kind: SlideKind::Design(design),
+                ..
+            }) = &scene.slide
+        {
+            painter.rect_filled(rect, 0.0, rgb(design.background));
+            if self.look.background_images
+                && let Some(p) = &design.background_image
+            {
+                self.paint_image(&painter, rect, p, true);
+            }
+            self.paint_design(&painter, rect, design, scale);
             return;
         }
 
@@ -181,39 +256,30 @@ impl Renderer<'_> {
         }
         let Some(slide) = &scene.slide else { return };
         match &slide.kind {
-            SlideKind::Clock if self.content == OutputContent::TextOnly => {
+            SlideKind::Design(design) => {
+                if self.look.content == OutputContent::TextOnly {
+                    self.paint_design(painter, rect, design, scale);
+                } else {
+                    let lines: Vec<String> =
+                        design.plain_text().lines().map(str::to_string).collect();
+                    self.paint_lower_third(painter, rect, &lines, scale);
+                }
+            }
+            SlideKind::Clock if self.look.content == OutputContent::TextOnly => {
                 self.paint_clock_slide(painter, rect, scale)
             }
-            SlideKind::Countdown { until, minutes } if self.content == OutputContent::TextOnly => {
+            SlideKind::Countdown { until, minutes }
+                if self.look.content == OutputContent::TextOnly =>
+            {
                 self.paint_countdown(painter, rect, &slide.label, until, *minutes, scale)
             }
             SlideKind::Text {
                 primary,
                 translation,
             } => {
-                if self.content == OutputContent::LowerThird {
-                    if primary
-                        .iter()
-                        .chain(translation)
-                        .all(|l| l.trim().is_empty())
-                    {
-                        return;
-                    }
-                    let margin = 40.0 * scale;
-                    let band = Rect::from_min_max(
-                        pos2(rect.left() + margin, rect.bottom() - rect.height() * 0.30),
-                        pos2(rect.right() - margin, rect.bottom() - margin),
-                    );
-                    painter.rect_filled(band, 16.0 * scale, Color32::from_black_alpha(170));
+                if self.look.content == OutputContent::LowerThird {
                     // Only the main language: a lower third has room for a few lines.
-                    self.paint_text(
-                        painter,
-                        band.shrink(12.0 * scale),
-                        primary,
-                        &[],
-                        scale * 0.75,
-                        0.0,
-                    );
+                    self.paint_lower_third(painter, rect, primary, scale);
                 } else {
                     let footer_space = if slide.footer.is_some() && self.theme.show_footer {
                         60.0 * scale
@@ -229,6 +295,107 @@ impl Renderer<'_> {
                 }
             }
             _ => {}
+        }
+    }
+
+    fn paint_lower_third(&self, painter: &Painter, rect: Rect, lines: &[String], scale: f32) {
+        if lines.iter().all(|l| l.trim().is_empty()) {
+            return;
+        }
+        let margin = 40.0 * scale;
+        let band = Rect::from_min_max(
+            pos2(rect.left() + margin, rect.bottom() - rect.height() * 0.30),
+            pos2(rect.right() - margin, rect.bottom() - margin),
+        );
+        painter.rect_filled(band, 16.0 * scale, Color32::from_black_alpha(170));
+        self.paint_text(
+            painter,
+            band.shrink(12.0 * scale),
+            lines,
+            &[],
+            scale * 0.75,
+            0.0,
+        );
+    }
+
+    /// Elements of a designed slide, bottom to top.
+    fn paint_design(&mut self, painter: &Painter, rect: Rect, design: &DesignSlide, scale: f32) {
+        for e in &design.elements {
+            let [x, y, w, h] = e.rect;
+            let area = Rect::from_min_size(
+                rect.min + vec2(x * rect.width(), y * rect.height()),
+                vec2(w * rect.width(), h * rect.height()),
+            );
+            let mut painter = painter.clone();
+            painter.multiply_opacity(e.opacity.clamp(0.0, 1.0));
+            match &e.kind {
+                ElementKind::Rect { color, radius } => {
+                    painter.rect_filled(area, radius * scale, rgb(*color));
+                }
+                ElementKind::Ellipse { color } => {
+                    // Own outline: the built-in ellipse has visible corners when large.
+                    let points = (0..128)
+                        .map(|i| {
+                            let a = i as f32 / 128.0 * std::f32::consts::TAU;
+                            area.center()
+                                + vec2(a.cos() * area.width(), a.sin() * area.height()) / 2.0
+                        })
+                        .collect();
+                    painter.add(egui::Shape::convex_polygon(
+                        points,
+                        rgb(*color),
+                        Stroke::NONE,
+                    ));
+                }
+                ElementKind::Image { path, cover } => {
+                    self.paint_image(&painter, area, path, *cover);
+                }
+                ElementKind::Text {
+                    text,
+                    size,
+                    color,
+                    align,
+                    shadow,
+                } => {
+                    let text = text
+                        .replace("{Uhrzeit}", &self.clock.time)
+                        .replace("{Datum}", &self.clock.date);
+                    let mut job = LayoutJob::default();
+                    job.wrap.max_width = area.width();
+                    job.halign = match align {
+                        TextAlign::Left => Align::LEFT,
+                        TextAlign::Center => Align::Center,
+                        TextAlign::Right => Align::RIGHT,
+                    };
+                    let px = (size * scale).max(1.0);
+                    job.append(
+                        &text,
+                        0.0,
+                        TextFormat {
+                            font_id: FontId::proportional(px),
+                            color: rgb(*color),
+                            line_height: Some(px * 1.2),
+                            ..Default::default()
+                        },
+                    );
+                    let galley = painter.layout_job(job);
+                    let b = galley.rect;
+                    let left = match align {
+                        TextAlign::Left => area.left(),
+                        TextAlign::Center => area.center().x - b.width() / 2.0,
+                        TextAlign::Right => area.right() - b.width(),
+                    };
+                    let pos = pos2(left, area.top()) - b.min.to_vec2();
+                    if *shadow {
+                        painter.galley_with_override_text_color(
+                            pos + Vec2::splat((px * 0.05).max(0.5)),
+                            galley.clone(),
+                            Color32::from_black_alpha(150),
+                        );
+                    }
+                    painter.galley(pos, galley, rgb(*color));
+                }
+            }
         }
     }
 
@@ -379,11 +546,13 @@ impl Renderer<'_> {
 
     fn paint_background(&mut self, painter: &Painter, rect: Rect, slide: Option<&SlideContent>) {
         painter.rect_filled(rect, 0.0, rgb(self.theme.background_color));
-        if !self.background_images {
+        if !self.look.background_images {
             return;
         }
-        let image = slide
-            .and_then(|s| s.background.clone())
+        let image = self
+            .live_background
+            .map(std::path::Path::to_path_buf)
+            .or_else(|| slide.and_then(|s| s.background.clone()))
             .or_else(|| self.theme.background_image.clone());
         if let Some(path) = image {
             self.paint_image(painter, rect, &path, true);
@@ -565,23 +734,21 @@ impl Renderer<'_> {
 
     fn paint_footer(&self, painter: &Painter, rect: Rect, footer: &str, scale: f32) {
         let font = FontId::proportional(24.0 * scale);
+        let color = rgb(self.theme.text_color).gamma_multiply(0.82);
         let margin = rect.width() * self.theme.margin;
-        let galley = painter.layout(
-            footer.to_string(),
-            font,
-            Color32::from_white_alpha(210),
-            rect.width() - 2.0 * margin,
-        );
+        let galley = painter.layout(footer.to_string(), font, color, rect.width() - 2.0 * margin);
         let pos = pos2(
             rect.left() + margin,
             rect.bottom() - galley.size().y - 18.0 * scale,
         );
-        painter.galley_with_override_text_color(
-            pos + Vec2::splat(1.5 * scale),
-            galley.clone(),
-            Color32::from_black_alpha(160),
-        );
-        painter.galley(pos, galley, Color32::from_white_alpha(210));
+        if self.theme.shadow {
+            painter.galley_with_override_text_color(
+                pos + Vec2::splat(1.5 * scale),
+                galley.clone(),
+                Color32::from_black_alpha(160),
+            );
+        }
+        painter.galley(pos, galley, color);
     }
 }
 

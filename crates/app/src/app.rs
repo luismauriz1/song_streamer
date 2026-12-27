@@ -14,7 +14,7 @@ use songstreamer_core::slides::{self, BibleCache, SlideContent, SlideKind, Sourc
 
 use crate::camera::CameraManager;
 use crate::docs::DocumentWorker;
-use crate::render::{ClockText, Renderer, Scene};
+use crate::render::{ClockText, Look, Renderer, Scene};
 use crate::textures::TextureCache;
 use crate::ui::dialogs::{BibleDialog, CameraDialog, SongEditor, TextDialog};
 
@@ -72,6 +72,11 @@ pub struct SongStreamerApp {
     pub search: String,
     pub overlay_input: String,
     pub editor: Option<SongEditor>,
+    pub designer: Option<crate::ui::designer::Designer>,
+    /// Background picture or video chosen during the service (None = as planned).
+    pub live_background: Option<PathBuf>,
+    /// Template being edited in the settings (None = standard look).
+    pub edit_template: Option<usize>,
     pub bible_dialog: Option<BibleDialog>,
     pub text_dialog: Option<TextDialog>,
     pub settings_open: bool,
@@ -149,6 +154,9 @@ impl SongStreamerApp {
             search: String::new(),
             overlay_input: String::new(),
             editor: None,
+            designer: None,
+            live_background: None,
+            edit_template: None,
             bible_dialog: None,
             text_dialog: None,
             settings_open: false,
@@ -267,6 +275,7 @@ impl SongStreamerApp {
             .unwrap_or(0);
         self.go_live(target, slide);
         self.presentation.overlay = std::env::var("SONGSTREAMER_DEMO_OVERLAY").ok();
+        self.presentation.overlay_ticker = std::env::var_os("SONGSTREAMER_DEMO_TICKER").is_some();
         if let Some(sel) = std::env::var("SONGSTREAMER_DEMO_SELECT")
             .ok()
             .and_then(|v| v.parse().ok())
@@ -308,6 +317,39 @@ impl SongStreamerApp {
             for rt in self.outputs.iter_mut().skip(1) {
                 rt.open = true;
             }
+        }
+        // SONGSTREAMER_DEMO_OPEN=name: open this window (pictures for the manual).
+        match std::env::var("SONGSTREAMER_DEMO_OPEN").as_deref() {
+            Ok("designer") => {
+                if let Some(ScheduleItem::Design { title, slides }) = self
+                    .selected
+                    .and_then(|i| self.schedule.items.get(i))
+                    .map(|e| &e.item)
+                {
+                    self.designer = Some(crate::ui::designer::Designer::edit(
+                        self.selected.unwrap_or(0),
+                        title.clone(),
+                        slides.clone(),
+                    ));
+                }
+            }
+            Ok("settings") => self.settings_open = true,
+            Ok("outputs") => {
+                self.settings_open = true;
+                self.settings_tab_outputs = true;
+            }
+            Ok("bible") => {
+                self.bible_dialog = Some(BibleDialog::new(self.settings.bible.clone()));
+            }
+            Ok("song") => {
+                if let Some(ScheduleItem::Song { .. }) =
+                    self.schedule.items.get(target).map(|e| &e.item)
+                {
+                    self.edit_item(target);
+                }
+            }
+            Ok("churchtools") => self.churchtools.open = true,
+            _ => {}
         }
         if std::env::var_os("SONGSTREAMER_DEMO_STAGE").is_some() {
             self.stage.open = true;
@@ -620,7 +662,7 @@ impl SongStreamerApp {
     // ---------------------------------------------------------------- keyboard
 
     pub fn handle_keys(&mut self, ctx: &egui::Context) {
-        if ctx.egui_wants_keyboard_input() || self.editor.is_some() {
+        if ctx.egui_wants_keyboard_input() || self.editor.is_some() || self.designer.is_some() {
             return;
         }
         let counts = self.slide_counts();
@@ -782,7 +824,7 @@ impl SongStreamerApp {
 
     /// Paint the live output (with cross-fade and overlay) into `rect`.
     pub fn paint_live(&mut self, ctx: &egui::Context, painter: &egui::Painter, rect: egui::Rect) {
-        self.paint_live_as(ctx, painter, rect, OutputContent::Full, true);
+        self.paint_live_as(ctx, painter, rect, Look::default());
     }
 
     /// Paint the live output as a given output kind shows it.
@@ -791,8 +833,7 @@ impl SongStreamerApp {
         ctx: &egui::Context,
         painter: &egui::Painter,
         rect: egui::Rect,
-        content: OutputContent,
-        background_images: bool,
+        look: Look<'_>,
     ) {
         let fade = self
             .previous_scene
@@ -800,13 +841,14 @@ impl SongStreamerApp {
             .map(|(s, start)| (s.clone(), self.fade_progress(ctx, *start)));
         let mut r = Renderer {
             ctx,
+            settings: &self.settings,
             theme: &self.settings.theme,
+            look,
+            live_background: self.live_background.as_deref(),
             textures: &mut self.textures,
             media: &mut self.media,
             clock: &self.clock,
             cameras: &self.cameras.textures,
-            content,
-            background_images,
         };
         match fade {
             Some((old, t)) => {
@@ -815,7 +857,8 @@ impl SongStreamerApp {
             }
             None => r.paint_scene(painter, rect, &self.current_scene, 1.0),
         }
-        if self.presentation.mode != DisplayMode::Black
+        if look.messages
+            && self.presentation.mode != DisplayMode::Black
             && let Some(text) = &self.presentation.overlay
         {
             if self.presentation.overlay_ticker {
@@ -825,7 +868,11 @@ impl SongStreamerApp {
                 r.paint_overlay(painter, rect, text);
             }
         }
-        if self.presentation.clock_overlay && self.presentation.mode != DisplayMode::Black {
+        if look.clock
+            && self.presentation.clock_overlay
+            && self.presentation.mode != DisplayMode::Black
+        {
+            r.theme = self.settings.theme_for(look.template);
             r.paint_clock_overlay(painter, rect);
         }
     }
@@ -844,13 +891,14 @@ impl SongStreamerApp {
         };
         Renderer {
             ctx,
+            settings: &self.settings,
             theme: &self.settings.theme,
+            look: Look::default(),
+            live_background: None,
             textures: &mut self.textures,
             media: &mut self.media,
             clock: &self.clock,
             cameras: &self.cameras.textures,
-            content: OutputContent::Full,
-            background_images: true,
         }
         .paint_scene(painter, rect, &scene, 1.0);
     }
@@ -859,8 +907,11 @@ impl SongStreamerApp {
 impl SongStreamerApp {
     /// Is a clock visible anywhere (overlay, or a clock slide live / selected)?
     fn clock_visible(&self) -> bool {
-        let moves =
-            |s: &SlideContent| matches!(s.kind, SlideKind::Clock | SlideKind::Countdown { .. });
+        let moves = |s: &SlideContent| match &s.kind {
+            SlideKind::Clock | SlideKind::Countdown { .. } => true,
+            SlideKind::Design(d) => d.plain_text().contains("{Uhrzeit}"),
+            _ => false,
+        };
         let is_clock = |s: Option<&SlideContent>| s.is_some_and(moves);
         self.presentation.clock_overlay
             || is_clock(self.live_slide())
@@ -907,11 +958,33 @@ impl SongStreamerApp {
         }
         let mut backgrounds = HashSet::new();
         if video.is_none() {
-            let bg = live
-                .as_ref()
-                .and_then(|s| s.background.clone())
-                .or_else(|| self.settings.theme.background_image.clone());
-            backgrounds.extend(bg.filter(|p| is_video_path(p)));
+            if let Some(SlideContent {
+                kind: SlideKind::Design(d),
+                ..
+            }) = &live
+            {
+                backgrounds.extend(d.background_image.clone());
+            }
+            if let Some(p) = &self.live_background {
+                backgrounds.insert(p.clone());
+            } else if let Some(p) = live.as_ref().and_then(|s| s.background.clone()) {
+                backgrounds.insert(p);
+            } else {
+                // The live preview and every open output may use another template.
+                let of_slide = live.as_ref().and_then(|s| s.template.as_deref());
+                let of_outputs = self
+                    .settings
+                    .outputs
+                    .iter()
+                    .zip(&self.outputs)
+                    .filter(|(_, rt)| rt.open)
+                    .filter_map(|(o, _)| o.template.as_deref());
+                for t in std::iter::once(None).chain(of_outputs.map(Some)) {
+                    let theme = self.settings.theme_for(t.or(of_slide));
+                    backgrounds.extend(theme.background_image.clone());
+                }
+            }
+            backgrounds.retain(|p| is_video_path(p));
         }
         let fading = self.previous_scene.is_some();
         let ended = self.media.update(ctx, video, &backgrounds, fading);

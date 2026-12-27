@@ -121,6 +121,7 @@ impl SongStreamerApp {
                 }
                 lines.join("\n").trim().to_string()
             }
+            Some(SlideKind::Design(d)) => d.plain_text(),
             _ => String::new(),
         }
     }

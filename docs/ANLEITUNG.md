@@ -1,0 +1,368 @@
+# SongStreamer – Bedienungsanleitung
+
+Diese Anleitung ist für alle, die im Gottesdienst am Beamer sitzen. Vorkenntnisse brauchst du nicht.
+Wer zum ersten Mal dabei ist, liest Kapitel 1 bis 3. Der Rest ist zum Nachschlagen.
+
+**Inhalt**
+
+1. [In fünf Minuten startklar](#1-in-fünf-minuten-startklar)
+2. [Das Hauptfenster](#2-das-hauptfenster)
+3. [Während des Gottesdienstes](#3-während-des-gottesdienstes)
+4. [Den Ablauf vorbereiten](#4-den-ablauf-vorbereiten)
+5. [Lieder](#5-lieder)
+6. [Bibelstellen](#6-bibelstellen)
+7. [Videos, Musik und Bilder](#7-videos-musik-und-bilder)
+8. [Eigene Folien gestalten](#8-eigene-folien-gestalten)
+9. [Aussehen und Vorlagen](#9-aussehen-und-vorlagen)
+10. [Einblendungen, Kinderruf und Lauftext](#10-einblendungen-kinderruf-und-lauftext)
+11. [Beamer, Livestream und mehrere Ausgaben](#11-beamer-livestream-und-mehrere-ausgaben)
+12. [Für die Band: Akkorde und Stage-Monitor](#12-für-die-band-akkorde-und-stage-monitor)
+13. [Handy und Tablet](#13-handy-und-tablet)
+14. [Ablauf aus ChurchTools](#14-ablauf-aus-churchtools)
+15. [Fernsteuerung mit Tastenpult, OSC und MIDI](#15-fernsteuerung-mit-tastenpult-osc-und-midi)
+16. [Liedbericht](#16-liedbericht)
+17. [Tastenkürzel](#17-tastenkürzel)
+18. [Wenn etwas nicht klappt](#18-wenn-etwas-nicht-klappt)
+
+---
+
+## 1. In fünf Minuten startklar
+
+1. **SongStreamer starten.** Beim ersten Start entsteht der Ordner `Dokumente/SongStreamer` mit
+   Beispielliedern und einer kleinen Demo-Bibel.
+2. **Ein Lied in den Ablauf holen:** links unten bei „Lieder“ auf das **+** vor dem Titel klicken.
+3. **Beamer einschalten:** oben auf **📺 Ausgabe** klicken. Ein zweites Fenster öffnet sich. Zieh es auf
+   den Beamer und mach dort einen Doppelklick. Jetzt füllt es den ganzen Bildschirm.
+4. **Folie zeigen:** in der Mitte auf eine Folie klicken. Sie ist sofort auf dem Beamer zu sehen.
+5. **Weiterschalten:** mit der Leertaste oder der Pfeiltaste nach rechts.
+
+Damit der Beamer beim nächsten Mal von selbst richtig aufgeht, stell ihn einmal fest ein:
+[Kapitel 11](#11-beamer-livestream-und-mehrere-ausgaben).
+
+## 2. Das Hauptfenster
+
+![Hauptfenster](bilder/hauptfenster.png)
+
+| Bereich | Was du dort machst |
+|---|---|
+| **Oben** | Beamer ein- und ausschalten, Schwarz, Text aus, Logo, Uhr |
+| **Links oben: Ablaufplan** | Der Gottesdienst von oben nach unten. Ein Klick wählt ein Element aus. |
+| **Links unten: Lieder** | Alle Lieder, mit Suche nach Titel oder Text |
+| **Mitte: Folien** | Die Folien des ausgewählten Elements. **Ein Klick schaltet live.** |
+| **Rechts: Live** | Was die Gemeinde gerade sieht (roter Rahmen), die nächste Folie, Einblendungen, Stage-Monitor |
+
+Ein Element im Ablaufplan auszuwählen ändert auf dem Beamer noch nichts. Du kannst also in Ruhe
+nachsehen, was als Nächstes kommt.
+
+## 3. Während des Gottesdienstes
+
+- **Weiter und zurück:** Leertaste oder → und ←. Am Ende eines Elements geht es mit dem nächsten weiter.
+- **Direkt zu einer Folie springen:** Zifferntasten **1** bis **9**, die **0** ist Folie 10. Die Nummer
+  steht unter jeder Folie.
+- **Zum Refrain:** Taste **R**. Zur Bridge: Taste **G**.
+- **Schwarzer Bildschirm:** Taste **B**. Noch einmal drücken, und das Bild ist wieder da.
+- **Nur Text weg, Hintergrund bleibt:** Taste **T**.
+- **Logo oder Begrüßung:** Taste **L**.
+- **Alles wieder normal:** **Esc**. Das beendet auch eine Einblendung.
+- **Anderer Hintergrund mitten im Lied:** rechts unter dem Livebild bei „Hintergrund“ ein Bild oder Video
+  wählen. „wie geplant“ stellt den alten Zustand wieder her.
+
+> Die Tasten wirken nicht, solange der Cursor in einem Textfeld steht oder der Liededitor oder der
+> Folien-Designer offen ist. So schaltest du beim Tippen nichts aus Versehen um.
+
+## 4. Den Ablauf vorbereiten
+
+Die Knöpfe über dem Ablaufplan fügen Elemente **hinter dem ausgewählten** ein:
+
+| Knopf | Wofür |
+|---|---|
+| + Bibel | Bibelstelle |
+| + Text | einfache Textfolien, etwa Abkündigungen |
+| + Bild, + Diashow | ein Bild oder mehrere, auf Wunsch mit automatischem Wechsel |
+| + Video, + Musik | Filmclip oder Hintergrundmusik |
+| + Überschrift | Zwischentitel zur Gliederung, die Gemeinde sieht ihn nicht |
+| + PDF / PowerPoint | jede Seite wird eine Folie |
+| + Kamera | Webcam oder OBS Virtual Camera |
+| + Countdown | „Der Gottesdienst beginnt in 4:32“ |
+| + Eigene Folien | frei gestaltete Folien, siehe [Kapitel 8](#8-eigene-folien-gestalten) |
+| + Uhr | große Uhr mit Datum |
+
+**Reihenfolge ändern:** Element auswählen und unter der Liste auf ⬆ oder ⬇ klicken. Rechtsklick auf ein
+Element zeigt weitere Befehle.
+
+**Notizen:** Wählst du ein Element aus, erscheint über den Folien das Feld „Notiz“, zum Beispiel für
+„Licht dimmen“. Notizen sehen nur Technik und Bühne, nie die Gemeinde.
+
+**Speichern:** Datei → Ablauf speichern. Beim nächsten Start öffnet sich der letzte Ablauf von selbst.
+
+**Ausdrucken:** Datei → Als PDF speichern → „Ablaufplan mit Notizen…“.
+
+**Aus SongBeamer übernehmen:** Datei → „SongBeamer-Ablauf importieren (.col)…“.
+
+### Countdown
+
+![Countdown](bilder/countdown.png)
+
+Der Countdown läuft entweder bis zu einer Uhrzeit oder eine feste Zahl von Minuten, sobald er live ist.
+Mit „bei 0 automatisch weiter“ kommt danach von selbst das nächste Element.
+
+## 5. Lieder
+
+### Lieder hineinbekommen
+
+- **Aus SongBeamer:** alle `.sng`-Dateien in den Ordner `Dokumente/SongStreamer/Songs` kopieren, dann
+  Lieder → „Liederordner neu einlesen“.
+- **Aus CCLI SongSelect:** Lieder → „🌐 SongSelect öffnen“, im Browser anmelden, Lied suchen und den
+  Liedtext herunterladen. SongStreamer übernimmt die Datei von selbst aus dem Download-Ordner.
+- **ChordPro und OpenLyrics:** Lieder → „Lieder importieren…“ oder die Datei auf das Fenster ziehen.
+- **Selbst eintippen:** „+ Neues Lied“.
+
+Achte bei jedem Lied darauf, dass deine Gemeinde die nötige Lizenz hat (CCLI, VG Musikedition).
+
+### Lied bearbeiten
+
+![Liededitor](bilder/liededitor.png)
+
+- `---` beginnt einen neuen Teil. In die Zeile darunter kommt der Name: `Strophe 1`, `Refrain`, `Bridge`.
+- `--` beginnt eine neue Folie im selben Teil.
+- **Strophenfolge:** in welcher Reihenfolge gesungen wird, etwa `Strophe 1,Refrain,Strophe 2,Refrain`.
+  So musst du den Refrain nur einmal eintippen.
+- **Zweisprachig:** Haken setzen und die Zeilen mit `#1 ` und `#2 ` beginnen.
+
+### Arrangements
+
+Singt ihr ein Lied mal kurz, mal lang? Trag im Liededitor bei „Arrangements“ je Zeile eine weitere
+Reihenfolge ein:
+
+```
+Kurz: Strophe 1, Refrain
+Lang: Strophe 1, Refrain, Strophe 2, Refrain, Bridge, Refrain
+```
+
+Im Ablauf wählst du dann über den Folien, welches Arrangement gilt.
+
+## 6. Bibelstellen
+
+**+ Bibel** klicken und die Stelle eingeben, etwa `Joh 3,16-18` oder `Psalm 23`. Lange Abschnitte werden
+automatisch auf mehrere Folien verteilt.
+
+- **Wort suchen:** Im selben Fenster findet die Suche Verse nach Wörtern.
+- **Zwei Übersetzungen:** Bei „Zweite Übersetzung“ eine weitere Bibel wählen. Beide stehen dann
+  untereinander.
+- **Weitere Bibeln:** Dateien im Format Zefania-XML in den Ordner `Dokumente/SongStreamer/Bibles` legen.
+
+## 7. Videos, Musik und Bilder
+
+**Videos brauchen einmalig das kostenlose Programm FFmpeg:**
+
+| System | Installation |
+|---|---|
+| Mac | im Terminal `brew install ffmpeg` (setzt [Homebrew](https://brew.sh) voraus) |
+| Windows | in der Eingabeaufforderung `winget install Gyan.FFmpeg` |
+| Linux | `sudo apt install ffmpeg` |
+
+Danach SongStreamer neu starten.
+
+- **Video als Folie:** „+ Video“. Es startet, sobald es live ist. Über den Folien stellst du „Schleife“,
+  „ohne Ton“ und „danach weiter“ ein.
+- **Video als bewegter Hintergrund:** im Liededitor bei „Hintergrund“, in den Einstellungen unter
+  „Darstellung“ oder live rechts bei „Hintergrund“ eine Videodatei wählen. Es läuft stumm in Schleife.
+- **Musik:** „+ Musik“. Sie läuft weiter, während du andere Folien zeigst, bis du rechts auf
+  „Ausblenden“ klickst.
+- **Steuern:** Rechts erscheinen Pause, Zeitleiste und Lautstärke. Taste **P** hält an und setzt fort.
+- **Diashow:** mehrere Bilder wählen und einstellen, nach wie vielen Sekunden gewechselt wird.
+
+Der Ton kommt aus der Standard-Tonausgabe des Computers. Probiert ihn vor dem Gottesdienst aus.
+
+**PowerPoint:** Zum Umwandeln braucht der Computer PowerPoint, LibreOffice oder auf dem Mac Keynote.
+Animationen und eingebettete Videos werden nicht abgespielt.
+
+## 8. Eigene Folien gestalten
+
+![Folien-Designer](bilder/folien-designer.png)
+
+1. **+ Eigene Folien** klicken.
+2. Links bei „+ Folie“ ein Muster wählen, zum Beispiel „Titel und Text“.
+3. Oben mit „+ Text“, „+ Rechteck“, „+ Ellipse“ oder „+ Bild“ Elemente hinzufügen.
+4. Elemente mit der Maus **ziehen**. Das blaue Quadrat unten rechts ändert die **Größe**. In der Nähe
+   von Mitte und Rand rastet das Element ein.
+5. Rechts Text, Farbe, Schriftgröße, Deckkraft und genaue Position einstellen. Ist nichts ausgewählt,
+   stellst du dort Farbe und Hintergrund der Folie ein.
+6. **Übernehmen**.
+
+„Rückgängig“ nimmt Schritt für Schritt zurück. **Entf** löscht das ausgewählte Element.
+`{Uhrzeit}` und `{Datum}` im Text werden automatisch ersetzt.
+
+Zum späteren Ändern das Element im Ablauf auswählen und auf „Bearbeiten“ klicken.
+
+## 9. Aussehen und Vorlagen
+
+Extras → Einstellungen → **Darstellung**: Hintergrund, Farben, Schriftgröße, Ausrichtung, Rand, Kontur,
+Schatten, Logo. Zu langer Text wird automatisch verkleinert.
+
+**Vorlagen** sind weitere Darstellungen mit eigenem Namen, etwa „Predigt“ mit hellem Hintergrund und
+linksbündigem Text:
+
+1. Bei „Bearbeiten“ auf **+ Neue Vorlage** klicken. Sie beginnt als Kopie der angezeigten Darstellung.
+2. Namen vergeben und Farben, Schrift und Hintergrund einstellen.
+3. Im Ablauf ein Element auswählen und über den Folien bei „Vorlage“ zuweisen.
+
+Eine Vorlage kann auch zu einer ganzen Ausgabe gehören, zum Beispiel große Schrift nur für den
+Livestream. Die Vorlage der Ausgabe geht dann vor.
+
+## 10. Einblendungen, Kinderruf und Lauftext
+
+Rechts unter „Einblendung“:
+
+1. Bei „Vorlage wählen…“ einen Text aussuchen, zum Beispiel „Die Eltern von {Nummer} bitte zum
+   Kindergottesdienst“.
+2. Nur noch die Nummer eintragen.
+3. **▶ Einblenden**. Mit „✖ Ausblenden“ oder Esc verschwindet die Meldung wieder.
+
+Du kannst auch frei tippen. Mit dem Haken **Lauftext** läuft die Meldung von rechts nach links.
+
+Eigene Vorlagen legst du unter Extras → Einstellungen → Einblendungen an, eine je Zeile. Was in
+geschweiften Klammern steht, wird beim Einblenden abgefragt. Dort stellst du auch ein, nach wie vielen
+Sekunden Meldungen von selbst verschwinden.
+
+**Uhr:** Taste **U** blendet Uhrzeit und Datum in einer Ecke ein.
+
+## 11. Beamer, Livestream und mehrere Ausgaben
+
+Ausgabe → „Ausgaben einrichten…“
+
+![Ausgaben](bilder/ausgaben.png)
+
+**Beamer fest einrichten:** bei „Bildschirm“ den Beamer wählen und „Beim Einschalten Vollbild“ anhaken.
+Ab jetzt genügt der Knopf **📺 Ausgabe**. Hast du den Beamer erst nach dem Start angeschlossen, klick auf
+„Bildschirme neu erkennen“.
+
+**Weitere Ausgaben:** „+ Ausgabe hinzufügen“. Für jede wählst du den Inhalt:
+
+| Inhalt | Wofür |
+|---|---|
+| Alles (wie Beamer) | zweiter Beamer, Fernseher im Foyer |
+| Nur Text, transparent | Livestream: nur die Schrift über dem Kamerabild |
+| Bauchbinde unten | Livestream: Text in einem Balken unten |
+| Stage-Monitor (Bühne) | Bildschirm für Band und Sprecher |
+
+**Ebenen:** Für jede Ausgabe lassen sich „Folien“, „Einblendungen“ und „Uhr“ einzeln abschalten. So
+bleibt etwa der Kinderruf im Raum und erscheint nicht im Livestream.
+
+**OBS Studio über NDI:** Als Art „📡 NDI“ wählen. In OBS brauchst du das NDI-Plugin, auf dem Rechner mit
+SongStreamer die kostenlosen „NDI Tools“ von ndi.video. NDI® ist eine eingetragene Marke der Vizrt NDI AB.
+
+**Bild zu groß für die Leinwand?** „Projektionsgröße“ und „Verschieben“ passen es an.
+
+## 12. Für die Band: Akkorde und Stage-Monitor
+
+![Stage-Monitor](bilder/stage-monitor.png)
+
+**🎤 Stage-Monitor** öffnet die Ansicht für die Bühne: aktuelle und nächste Folie, Uhr, Countdown,
+Notizen und Akkorde. Was zu sehen ist, wählst du rechts unter „Stage-Monitor“ → „Anzeige“.
+
+- **Nachricht an die Bühne:** rechts eintippen und „Senden“. Die Gemeinde sieht sie nicht.
+- **Akkorde eintragen:** im Liededitor direkt vor die Silbe schreiben, zum Beispiel
+  `[G]Amazing [C]grace`. Die Gemeinde sieht keine Akkorde.
+- **Transponieren:** Lied im Ablauf auswählen und über den Folien mit **−** und **+** um Halbtöne
+  verschieben.
+- **Liedblätter drucken:** Datei → Als PDF speichern → „Liedblätter mit Akkorden…“ oder „nur Text…“.
+
+## 13. Handy und Tablet
+
+Wer vorne spricht, kann die Folien auf dem Handy sehen und auf Wunsch selbst weiterschalten.
+
+1. Extras → Einstellungen → Livestream & Fernsteuerung → **Referentenansicht** einschalten.
+2. Ein **Passwort** festlegen.
+3. Den QR-Code mit dem Handy scannen oder die Adresse eintippen. Das Handy muss im selben WLAN sein.
+
+Ist „Darf steuern“ an, kann das Handy weiterschalten, Folien antippen, Meldungen einblenden und ein Foto
+zeigen. Ohne den Haken ist es eine reine Ansicht.
+
+Fragt Windows oder macOS, ob SongStreamer Verbindungen annehmen darf, bestätige das. Benutzt die
+Referentenansicht nur in eurem eigenen WLAN, denn die Verbindung ist nicht verschlüsselt.
+
+## 14. Ablauf aus ChurchTools
+
+1. Datei → „Ablauf aus ChurchTools…“
+2. Adresse eurer Gemeinde und deinen **Login-Token** eintragen. Du findest ihn in ChurchTools bei deiner
+   Person unter „Berechtigungen“.
+3. „Veranstaltungen laden“ und den Gottesdienst anklicken.
+
+Lieder werden über die CCLI-Nummer und den Titel in deiner Liederdatenbank gesucht. Fehlende Lieder
+nennt SongStreamer dir. Der Ablauf wird nur gelesen, in ChurchTools ändert sich nichts.
+
+Der Token ist wie ein Passwort. Er steht unverschlüsselt in den Einstellungen auf diesem Rechner.
+Trag ihn deshalb nicht an fremden Computern ein.
+
+## 15. Fernsteuerung mit Tastenpult, OSC und MIDI
+
+**Stream Deck mit Bitfocus Companion:** Referentenansicht mit Passwort und „Darf steuern“ einschalten.
+Dann in Companion das Modul „Generic HTTP“ mit einer POST-Anfrage nutzen:
+
+```
+Adresse:  http://<Adresse des Rechners>:8080/api/cmd
+Kopfzeile: X-Password: <Passwort>
+Inhalt:    {"cmd":"next"}
+```
+
+| `cmd` | Wirkung |
+|---|---|
+| `next`, `prev` | nächste, vorherige Folie |
+| `next_item`, `prev_item` | nächstes, vorheriges Element |
+| `black`, `textoff`, `logo`, `normal`, `clock` | Schwarz, Text aus, Logo, normal, Uhr |
+| `playpause`, `musicstop` | Video oder Musik anhalten, Musik ausblenden |
+| `message` mit `"text":"…"` | Einblendung zeigen, leerer Text blendet aus |
+
+**OSC** (in den Einstellungen einschalten): `/next`, `/prev`, `/next_item`, `/prev_item`, `/slide 3`,
+`/item 2`, `/black`, `/textoff`, `/logo`, `/normal`, `/clock`, `/chorus`, `/playpause`, `/musicstop`.
+
+**MIDI** (in den Einstellungen einschalten): Note 60 weiter, 59 zurück, 62 und 57 nächstes und voriges
+Element, 64 Schwarz, 65 Text aus, 67 Logo, 69 normal, 71 Uhr, 72 Refrain, 74 Pause, 76 Musik aus.
+Program Change 0 bis 99 springt zu Folie 1 bis 100.
+
+## 16. Liedbericht
+
+SongStreamer merkt sich, welche Lieder an welchem Tag gezeigt wurden. **Extras → Liedbericht** speichert
+ein Quartal als Tabelle für die Meldung an CCLI und VG Musikedition. Gemeldet wird nichts automatisch.
+
+## 17. Tastenkürzel
+
+| Taste | Wirkung |
+|---|---|
+| → ↓ Bild↓ Leertaste | nächste Folie |
+| ← ↑ Bild↑ | vorherige Folie |
+| Pos1, Ende | erste, letzte Folie des Elements |
+| Strg/⌘ + ↓ oder ↑ | nächstes, vorheriges Element |
+| 1 bis 9, 0 | Folie 1 bis 9, Folie 10 |
+| R oder C | Refrain |
+| G | Bridge |
+| B | Schwarz |
+| T | Text aus |
+| L | Logo |
+| U | Uhr |
+| P | Video oder Musik anhalten, fortsetzen |
+| Esc | alles normal |
+| F11 oder Doppelklick | Vollbild |
+
+## 18. Wenn etwas nicht klappt
+
+| Problem | Lösung |
+|---|---|
+| **Auf dem Beamer ist nichts** | Steht oben „Ausgabe: AN“? Ist „Schwarz“ aktiv? Esc drücken und eine Folie anklicken. |
+| **Das Bild ist auf dem falschen Bildschirm** | Ausgabe → „Ausgaben einrichten…“ → „Bildschirme neu erkennen“, dann den Beamer wählen. |
+| **Der Beamer zeigt dasselbe wie mein Bildschirm** | Im Betriebssystem „Erweitern“ statt „Duplizieren“ (Windows: Windowstaste + P) oder „Synchronisieren“ (Mac) einstellen. |
+| **Tasten reagieren nicht** | Der Cursor steht in einem Textfeld. In einen leeren Bereich klicken. |
+| **Video bleibt schwarz oder „nicht lesbar“** | FFmpeg fehlt, siehe [Kapitel 7](#7-videos-musik-und-bilder). |
+| **Kein Ton** | Standard-Tonausgabe des Computers und „ohne Ton“ beim Video prüfen. |
+| **Ein Lied fehlt in der Liste** | Lieder → „Liederordner neu einlesen“. Die Statuszeile unten nennt fehlerhafte Dateien. |
+| **Das Handy findet die Seite nicht** | Gleiches WLAN? Gastnetze trennen Geräte oft voneinander. Firewall-Abfrage bestätigt? |
+| **Mac: „Entwickler nicht verifiziert“** | Systemeinstellungen → Datenschutz & Sicherheit → „Trotzdem öffnen“. |
+
+**Datensicherung:** Alles Wichtige liegt in `Dokumente/SongStreamer`. Diesen Ordner regelmäßig kopieren.
+
+**Vom USB-Stick:** Liegt neben dem Programm ein Ordner `SongStreamer-Daten`, benutzt SongStreamer diesen
+für alle Daten und Einstellungen.
+
+Einen Fehler gefunden oder eine Idee? Schreib sie als
+[Issue auf GitHub](https://github.com/luismauriz1/song_streamer/issues).

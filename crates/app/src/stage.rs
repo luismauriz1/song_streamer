@@ -140,6 +140,10 @@ fn slide_text(slide: &SlideContent) -> String {
     match &slide.kind {
         SlideKind::Text { primary, .. } => primary.join("\n"),
         SlideKind::Clock => "[Uhr]".into(),
+        SlideKind::Design(d) => match d.plain_text() {
+            t if t.is_empty() => format!("[{}]", slide.label),
+            t => t,
+        },
         SlideKind::Countdown { .. } => format!("[Countdown: {}]", slide.label),
         SlideKind::Camera(d) => format!("[Kamera: {d}]"),
         SlideKind::Video { .. } => format!("[Video: {}]", slide.label),

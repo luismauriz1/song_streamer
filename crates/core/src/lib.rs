@@ -6,6 +6,7 @@ pub mod bible;
 pub mod chords;
 pub mod churchtools;
 pub mod clock;
+pub mod design;
 pub mod documents;
 pub mod import;
 pub mod library;

@@ -85,6 +85,11 @@ pub enum ScheduleItem {
         #[serde(default)]
         auto_next: bool,
     },
+    /// Slides made with the slide designer.
+    Design {
+        title: String,
+        slides: Vec<crate::design::DesignSlide>,
+    },
 }
 
 /// One line of the schedule: the item plus settings every kind of item can have.
@@ -140,7 +145,8 @@ impl ScheduleItem {
             | ScheduleItem::Slideshow { title, .. }
             | ScheduleItem::Video { title, .. }
             | ScheduleItem::Audio { title, .. }
-            | ScheduleItem::Countdown { title, .. } => title.clone(),
+            | ScheduleItem::Countdown { title, .. }
+            | ScheduleItem::Design { title, .. } => title.clone(),
             ScheduleItem::Bible { reference, .. } => reference.clone(),
         }
     }
@@ -159,6 +165,7 @@ impl ScheduleItem {
             ScheduleItem::Video { .. } => "▶",
             ScheduleItem::Audio { .. } => "🔊",
             ScheduleItem::Countdown { .. } => "⏱",
+            ScheduleItem::Design { .. } => "✏",
         }
     }
 
@@ -177,6 +184,7 @@ impl ScheduleItem {
             ScheduleItem::Video { .. } => "Video",
             ScheduleItem::Audio { .. } => "Musik",
             ScheduleItem::Countdown { .. } => "Countdown",
+            ScheduleItem::Design { .. } => "Eigene Folien",
         }
     }
 

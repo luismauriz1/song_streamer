@@ -33,6 +33,8 @@ pub enum SlideKind {
         until: String,
         minutes: u32,
     },
+    /// Freely designed slide.
+    Design(crate::design::DesignSlide),
     /// Music starts; the picture shows only the background.
     Audio {
         path: PathBuf,
@@ -62,6 +64,8 @@ pub struct SlideContent {
     pub chords: Vec<String>,
     /// Item-specific background that overrides the theme.
     pub background: Option<PathBuf>,
+    /// Name of the design template chosen for the item.
+    pub template: Option<String>,
 }
 
 /// Lazily loaded bibles, keyed by file path.
@@ -90,6 +94,16 @@ pub struct Sources<'a> {
 }
 
 pub fn build(entry: &ScheduleEntry, src: &mut Sources) -> Result<Vec<SlideContent>> {
+    let mut slides = build_item(entry, src)?;
+    if entry.template.is_some() {
+        for s in &mut slides {
+            s.template = entry.template.clone();
+        }
+    }
+    Ok(slides)
+}
+
+fn build_item(entry: &ScheduleEntry, src: &mut Sources) -> Result<Vec<SlideContent>> {
     match &entry.item {
         ScheduleItem::Song { path, .. } => {
             let loaded;
@@ -239,6 +253,18 @@ pub fn build(entry: &ScheduleEntry, src: &mut Sources) -> Result<Vec<SlideConten
             },
             ..Default::default()
         }]),
+        ScheduleItem::Design { slides, .. } => Ok(slides
+            .iter()
+            .enumerate()
+            .map(|(i, s)| SlideContent {
+                label: match s.name.trim() {
+                    "" => format!("Folie {}", i + 1),
+                    n => n.to_string(),
+                },
+                kind: SlideKind::Design(s.clone()),
+                ..Default::default()
+            })
+            .collect()),
         ScheduleItem::Camera { device, title } => Ok(vec![SlideContent {
             label: title.clone(),
             part: String::new(),
@@ -351,6 +377,7 @@ pub fn song_slides(
                 footer: None,
                 background: background.clone(),
                 chords: song.chord_lines(slide, settings.main_language),
+                ..Default::default()
             });
         }
     }

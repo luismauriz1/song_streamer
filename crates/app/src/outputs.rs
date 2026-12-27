@@ -207,13 +207,7 @@ impl SongStreamerApp {
             return;
         }
         let rect = projection_rect(config, full);
-        self.paint_live_as(
-            ctx,
-            &painter.with_clip_rect(rect),
-            rect,
-            config.content,
-            !config.hide_background_image,
-        );
+        self.paint_live_as(ctx, &painter.with_clip_rect(rect), rect, config.into());
     }
 
     /// NDI, part 1 (start of the frame): render last frame's shapes, send finished frames.

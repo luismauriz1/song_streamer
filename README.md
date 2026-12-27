@@ -4,8 +4,11 @@ Freie Präsentationssoftware für Gottesdienste in Rust: Liedtexte, Bibelstellen
 Einblendungen auf dem Beamer. Funktionsumfang und Bedienung sind an SongBeamer angelehnt.
 Vorhandene SongBeamer-Lieder (`.sng`) und -Abläufe (`.col`) lassen sich öffnen.
 
+- **Bedienungsanleitung: [docs/ANLEITUNG.md](docs/ANLEITUNG.md)**
 - Konzept: [docs/01_KONZEPT.md](docs/01_KONZEPT.md)
 - Technisches Design: [docs/02_DESIGN.md](docs/02_DESIGN.md)
+
+![Hauptfenster](docs/bilder/hauptfenster.png)
 
 ## Mac-App
 
@@ -28,6 +31,10 @@ Beim ersten Start wird `~/Documents/SongStreamer/` mit den Unterordnern `Songs`,
 `Backgrounds` und `Plans` angelegt. Dorthin kommen drei Beispiellieder und eine kleine Demo-Bibel.
 Eigene Lieder: vorhandene `.sng`-Dateien in `Songs` kopieren oder „Lieder → SongBeamer-Lieder importieren“
 wählen. Bibeln: Zefania-XML-Dateien in `Bibles` legen.
+
+Für Videos wird zusätzlich [FFmpeg](https://ffmpeg.org) gebraucht (Mac `brew install ffmpeg`, Windows
+`winget install Gyan.FFmpeg`, Linux `apt install ffmpeg`). Es wird als eigenes Programm aufgerufen und
+nicht mitgeliefert.
 
 ## Bedienung in Kürze
 
@@ -139,32 +146,21 @@ crates/app    egui-Oberfläche: Panels, Dialoge, Renderer, Beamerfenster
 assets/       Beispiellieder und Demo-Bibel (werden beim ersten Start kopiert)
 ```
 
-## Stand (Version 2.0.2)
+## Stand (Version 3.0.0)
 
-Umgesetzt ist der MVP aus dem Konzept:
-- Liederdatenbank und Volltextsuche
-- Liededitor
-- Ablaufplan mit Speichern, Laden und `.col`-Import
-- Live-Steuerung mit Tastatur, Schwarz, Text aus und Logo
-- Beamerfenster mit automatischer Schriftgröße, Kontur, Schatten und Überblendung
-- zweisprachige Lieder
-- Zefania-Bibeln mit Stellenparser
-- Einblendungen
-- Einstellungen
+- **0.1:** Liederdatenbank mit Volltextsuche und Editor, Ablaufplan, `.col`-Import, Live-Steuerung,
+  Beamerfenster, zweisprachige Lieder, Zefania-Bibeln, Einblendungen
+- **2.0:** mehrere Ausgaben, NDI, Bauchbinde, Textdatei für OBS, OSC und MIDI, Liedbericht,
+  Bibel-Volltextsuche, Diashow, portabler Betrieb, Referentenansicht im Browser, SongSelect-Import
+- **2.1:** Videos als Folie und bewegter Hintergrund, Musik
+- **2.2:** Akkorde, Transponieren, ChordPro- und OpenLyrics-Import, Liedblätter und Ablauf als PDF
+- **2.3:** Ablauf aus ChurchTools, Arrangements, Countdown für die Gemeinde, Vorlagen für Einblendungen
+  (Kinderruf), Lauftext, Notizen, Web-Schnittstelle für Companion
+- **3.0:** Folien-Designer, Darstellungs-Vorlagen je Element und Ausgabe, Ebenen je Ausgabe,
+  Hintergrundwechsel live, Bedienungsanleitung
 
-Seit 0.1 außerdem: Stage-Monitor mit Uhr, Countdown und Bühnen-Nachrichten, Mac-App mit Symbol,
-Uhr/Datum für die Gemeinde, PDF und PowerPoint, Kameras (auch OBS Virtual Camera).
-
-Seit 2.0: mehrere Ausgaben, NDI, Bauchbinde/Nur-Text-Ausgabe, Projektionsgröße, Textdatei für OBS,
-OSC- und MIDI-Steuerung, Liedbericht (CCLI/VG Musikedition), Bibel-Volltextsuche und Parallelübersetzung,
-Diashow, portabler Betrieb. 2.0.1: Referentenansicht im Browser (Handy/Tablet, mit Passwort),
-Bildschirm-Zuordnung und Vollbild beim Einschalten je Ausgabe, Stage-Monitor als Ausgabe.
-2.0.2: Liedimport aus CCLI SongSelect (Textdatei und `.usr`), auch automatisch aus dem
-Download-Ordner und per Ziehen und Ablegen.
-
-Noch offen gegenüber SongBeamer: Akkorde und Transponieren, Video-Dateien und Videohintergründe,
-XPS, Liedimport aus PowerPoint, Suche in SongSelect direkt im Programm und automatische CCLI-Meldung
-(beides nur als CCLI-Partner über deren Schnittstelle).
+Noch offen: Planning Center, XPS, Liedimport aus PowerPoint, gemeinsame Liederdatenbank im Netzwerk,
+Suche in SongSelect direkt im Programm und automatische CCLI-Meldung (beides nur als CCLI-Partner).
 
 ### Entwicklerhilfe
 
@@ -179,6 +175,10 @@ Bildschirmaufnahme-Berechtigung prüfen. Optional sind `SONGSTREAMER_DEMO_ITEM`,
 deren Bild als `ndi<n>.png` (auch ohne NDI-Laufzeit), `SONGSTREAMER_DEMO_PARALLEL=<bibel.xml>` zeigt den
 Demo-Psalm mit zweiter Übersetzung. `SONGSTREAMER_DOWNLOAD_DIR=<ordner>` ersetzt den Download-Ordner,
 den der SongSelect-Import beobachtet.
+
+`SONGSTREAMER_DEMO_PLAN=<datei.ssplan>` zeigt einen eigenen Ablauf, `SONGSTREAMER_DEMO_BACKGROUND=<datei>`
+setzt den Hintergrund, `SONGSTREAMER_DEMO_OPEN=designer|settings|outputs|bible|song|churchtools` öffnet ein
+Fenster (Bilder der Anleitung), `SONGSTREAMER_DEMO_TICKER=1` zeigt die Demo-Einblendung als Lauftext.
 
 ## CI/CD (Jenkins → Artifactory)
 
