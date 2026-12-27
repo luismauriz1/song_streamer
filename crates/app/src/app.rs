@@ -65,6 +65,8 @@ pub struct SongStreamerApp {
     pub settings_open: bool,
     /// Remote control (OSC, MIDI).
     pub remote: crate::remote::Remote,
+    /// Speaker view in the browser.
+    pub web: crate::webview::WebView,
     /// Last text written to the OBS text file.
     pub last_text_file: Option<String>,
     /// Song file last recorded in the usage log.
@@ -129,6 +131,7 @@ impl SongStreamerApp {
             text_dialog: None,
             settings_open: false,
             remote: crate::remote::Remote::default(),
+            web: crate::webview::WebView::default(),
             last_text_file: None,
             last_logged: None,
             report: None,
@@ -779,7 +782,7 @@ pub fn stage_viewport_id() -> ViewportId {
 
 impl SongStreamerApp {
     /// Title of the live item, shown on the stage monitor.
-    fn live_item_title(&self) -> String {
+    pub fn live_item_title(&self) -> String {
         self.presentation
             .item
             .and_then(|i| self.schedule.items.get(i))
@@ -861,6 +864,7 @@ impl eframe::App for SongStreamerApp {
         self.sync_outputs();
         self.ndi_render(&ctx);
         self.update_remote(&ctx);
+        self.update_web(&ctx);
         self.advance_slideshow(&ctx);
         self.handle_keys(&ctx);
         self.update_scene(&ctx);

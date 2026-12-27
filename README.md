@@ -80,6 +80,15 @@ NDI braucht die kostenlose NDI-Laufzeit (in den „NDI Tools“ von ndi.video od
 SongStreamer liefert sie nicht mit, sondern lädt sie beim Start einer NDI-Ausgabe, wenn sie
 installiert ist. NDI® ist eine eingetragene Marke der Vizrt NDI AB.
 
+### Referentenansicht auf Handy oder Tablet
+
+Unter **Extras → Einstellungen → Livestream & Fernsteuerung → Referentenansicht** einschalten,
+Passwort festlegen und die angezeigte Adresse (oder den QR-Code) auf dem Handy im selben WLAN
+öffnen. Die Seite zeigt Uhr, Countdown, Bühnen-Nachrichten, aktuelle und nächste Folie und den
+Ablauf. Wenn „Darf steuern“ an ist, kann der Referent weiterschalten, jede Folie des Ablaufs
+antippen, Schwarz/Text aus/Logo/Uhr schalten und ein **Foto vom Handy** zeigen (es wird hinter dem
+Live-Element in den Ablauf eingefügt und in `Backgrounds/Handy` gespeichert).
+
 ### Livestream, Fernsteuerung, Berichte
 
 - **Textdatei für OBS:** enthält immer den Text der Live-Folie (Einstellungen → Livestream).
@@ -112,7 +121,7 @@ crates/app    egui-Oberfläche: Panels, Dialoge, Renderer, Beamerfenster
 assets/       Beispiellieder und Demo-Bibel (werden beim ersten Start kopiert)
 ```
 
-## Stand (Version 2.0)
+## Stand (Version 2.0.1)
 
 Umgesetzt ist der MVP aus dem Konzept:
 - Liederdatenbank und Volltextsuche
@@ -130,7 +139,8 @@ Uhr/Datum für die Gemeinde, PDF und PowerPoint, Kameras (auch OBS Virtual Camer
 
 Seit 2.0: mehrere Ausgaben, NDI, Bauchbinde/Nur-Text-Ausgabe, Projektionsgröße, Textdatei für OBS,
 OSC- und MIDI-Steuerung, Liedbericht (CCLI/VG Musikedition), Bibel-Volltextsuche und Parallelübersetzung,
-Diashow, portabler Betrieb.
+Diashow, portabler Betrieb. 2.0.1: Referentenansicht im Browser (Handy/Tablet, mit Passwort),
+Bildschirm-Zuordnung und Vollbild beim Einschalten je Ausgabe, Stage-Monitor als Ausgabe.
 
 Noch offen gegenüber SongBeamer: Akkorde und Transponieren, Video-Dateien und Videohintergründe,
 XPS, Liedimport aus PowerPoint und CCLI SongSelect, automatische CCLI-Meldung (braucht einen

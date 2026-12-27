@@ -19,3 +19,6 @@ libloading = "0.8"
 rosc = "0.11"
 midir = "0.10"
 display-info = "0.5"
+tiny_http = "0.12"
+qrcode = { version = "0.14", default-features = false }
+serde_json = "1"

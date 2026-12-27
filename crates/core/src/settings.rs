@@ -201,6 +201,13 @@ pub struct Settings {
     pub midi_enabled: bool,
     /// Record which songs were shown (for CCLI and VG Musikedition reports).
     pub usage_log: bool,
+    /// Speaker view in the browser (phone/tablet in the same network).
+    pub web_enabled: bool,
+    pub web_port: u16,
+    /// Empty = no password.
+    pub web_password: String,
+    /// The browser may switch slides, show photos etc. (otherwise view only).
+    pub web_allow_control: bool,
 }
 
 impl Default for Settings {
@@ -223,6 +230,10 @@ impl Default for Settings {
             osc_port: 8000,
             midi_enabled: false,
             usage_log: true,
+            web_enabled: false,
+            web_port: 8080,
+            web_password: String::new(),
+            web_allow_control: true,
         }
     }
 }

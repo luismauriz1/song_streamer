@@ -1128,5 +1128,54 @@ impl SongStreamerApp {
             &mut self.settings.usage_log,
             "Gezeigte Lieder für CCLI- und VG-Musikedition-Bericht aufzeichnen",
         );
+        self.web_settings(ui);
+    }
+
+    /// Settings: speaker view in the browser (phone / tablet).
+    fn web_settings(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(6.0);
+        ui.label(RichText::new("Referentenansicht auf Handy oder Tablet").strong());
+        ui.weak("Eine Webseite im selben WLAN: aktuelle und nächste Folie, Uhr, Countdown, Nachrichten – und auf Wunsch Folien weiterschalten, Folien aus dem Ablauf wählen oder ein Foto vom Handy zeigen.");
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut self.settings.web_enabled, "Einschalten, Port");
+            ui.add(egui::DragValue::new(&mut self.settings.web_port).range(1024..=65535));
+        });
+        ui.horizontal(|ui| {
+            ui.label("Passwort:");
+            ui.add(
+                egui::TextEdit::singleline(&mut self.settings.web_password)
+                    .password(true)
+                    .hint_text("leer = ohne Passwort")
+                    .desired_width(180.0),
+            );
+        });
+        ui.checkbox(
+            &mut self.settings.web_allow_control,
+            "Darf steuern (weiterschalten, Folien wählen, Fotos zeigen)",
+        );
+        if let Some((port, e)) = &self.web.error {
+            ui.colored_label(Color32::LIGHT_RED, format!("Port {port}: {e}"));
+        }
+        let url = self.web.server.as_ref().map(|s| s.url());
+        if let Some(url) = url {
+            ui.horizontal(|ui| {
+                if let Some(tex) = self.web_qr(ui.ctx(), &url) {
+                    ui.add(egui::Image::new(&tex).fit_to_exact_size(egui::vec2(132.0, 132.0)));
+                }
+                ui.vertical(|ui| {
+                    ui.label("Auf dem Handy öffnen (oder QR-Code scannen):");
+                    ui.monospace(&url);
+                    if ui.small_button("Adresse kopieren").clicked() {
+                        ui.ctx().copy_text(url.clone());
+                    }
+                    if self.settings.web_password.is_empty() {
+                        ui.colored_label(
+                            Color32::from_rgb(230, 170, 80),
+                            "Ohne Passwort kann jeder im WLAN zusehen und steuern.",
+                        );
+                    }
+                });
+            });
+        }
     }
 }

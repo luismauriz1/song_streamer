@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>SongStreamer – Referent</title>
+<style>
+  :root { --bg:#000; --panel:#151515; --line:#2a2a2a; --text:#f2f2f2; --dim:#9a9a9a; --live:#e5484d; --accent:#3e7bfa; --warn:#f5a524; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; overflow-x:hidden; max-width:100%; background:var(--bg); color:var(--text); font:16px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif; }
+  body { padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  button { font:inherit; color:var(--text); background:#262626; border:1px solid #333; border-radius:12px; padding:12px 10px; cursor:pointer; }
+  button:active { transform:scale(.97); background:#333; }
+  button.on { background:var(--accent); border-color:var(--accent); }
+  .top { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:12px; padding:10px 14px; background:#0d0d0d; border-bottom:1px solid var(--line); }
+  .clock { flex:none; font-size:30px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .title { flex:1; min-width:0; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .countdown { flex:none; font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .badge { font-size:12px; font-weight:700; letter-spacing:.05em; padding:3px 8px; border-radius:6px; background:var(--live); }
+  .badge.off { background:#555; }
+  .banner { margin:10px 14px 0; padding:10px 12px; border-radius:10px; background:#3a1d1d; color:#ffb4b4; display:none; }
+  .message { margin:10px 14px 0; padding:12px; border-radius:10px; background:#3d3305; color:#ffe58a; font-size:20px; font-weight:600; display:none; }
+  .grid { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; padding:12px 14px; }
+  @media (min-width:900px) { .grid { grid-template-columns:minmax(0,3fr) minmax(0,2fr); } }
+  .card { min-width:0; overflow-wrap:anywhere; background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px 14px; min-height:120px; }
+  .card h3 { margin:0 0 8px; font-size:13px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--dim); }
+  .card h3 .lbl { text-transform:none; letter-spacing:0; color:var(--text); }
+  .now h3 { color:var(--live); }
+  .now .txt { font-size:clamp(20px,4.6vw,38px); font-weight:500; white-space:pre-wrap; }
+  .next .txt { font-size:clamp(16px,3.2vw,24px); color:#cfcfcf; white-space:pre-wrap; }
+  .tr { color:var(--dim); font-size:.8em; }
+  .card img { max-width:100%; max-height:42vh; border-radius:8px; display:block; }
+  .controls { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; padding:0 14px; }
+  .controls .big { font-size:22px; padding:18px 10px; }
+  .modes { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; padding:10px 14px; }
+  .modes button { font-size:13px; padding:10px 2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .upload { padding:0 14px 6px; }
+  .upload label { display:block; text-align:center; padding:12px; border:1px dashed #444; border-radius:12px; color:var(--dim); }
+  .upload input { display:none; }
+  h2 { margin:18px 14px 8px; font-size:15px; color:var(--dim); font-weight:600; }
+  .items { padding:0 14px 30px; }
+  .item { border:1px solid var(--line); border-radius:12px; margin-bottom:8px; overflow:hidden; }
+  .item > .head { display:flex; gap:10px; align-items:center; padding:12px; background:#111; cursor:pointer; }
+  .item > .head .ic { width:22px; text-align:center; color:var(--dim); }
+  .item.live > .head { background:#2a1012; }
+  .item.live > .head::after { content:"LIVE"; margin-left:auto; font-size:11px; font-weight:700; color:var(--live); }
+  .slides { display:none; padding:8px; gap:8px; grid-template-columns:repeat(auto-fill,minmax(min(150px,40vw),1fr)); }
+  .item.open .slides { display:grid; }
+  .slide { background:#1b1b1b; border:2px solid transparent; border-radius:10px; padding:8px; font-size:13px; min-height:70px; cursor:pointer; overflow:hidden; }
+  .slide.live { border-color:var(--live); }
+  .slide b { display:block; font-size:11px; color:var(--dim); margin-bottom:4px; }
+  .slide .s { white-space:pre-wrap; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; }
+  .slide img { width:100%; border-radius:6px; }
+  .login { max-width:360px; margin:18vh auto 0; padding:20px; text-align:center; }
+  .login input { width:100%; font:inherit; padding:14px; border-radius:12px; border:1px solid #333; background:#111; color:var(--text); margin:14px 0; }
+  .login button { width:100%; background:var(--accent); border-color:var(--accent); }
+  .err { color:#ff8a8a; min-height:1.4em; }
+  .viewonly .controls, .viewonly .modes, .viewonly .upload { display:none; }
+  .viewonly .slide, .viewonly .item > .head { cursor:default; }
+  .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#222; border:1px solid #444; padding:10px 16px; border-radius:10px; display:none; }
+</style>
+</head>
+<body>
+<div id="login" class="login" style="display:none">
+  <h1>SongStreamer</h1>
+  <div>Referentenansicht – bitte Passwort eingeben</div>
+  <input id="pw" type="password" autocomplete="current-password" placeholder="Passwort">
+  <button id="loginBtn">Anmelden</button>
+  <div id="loginErr" class="err"></div>
+</div>
+
+<div id="app" style="display:none">
+  <div class="top">
+    <span class="clock" id="clock">--:--</span>
+    <span class="badge" id="badge">LIVE</span>
+    <span class="title" id="title"></span>
+    <span class="countdown" id="countdown"></span>
+  </div>
+  <div class="banner" id="banner"></div>
+  <div class="message" id="message"></div>
+  <div class="grid">
+    <div class="card now"><h3>Jetzt · <span class="lbl" id="nowLbl"></span></h3><div id="now"></div></div>
+    <div class="card next"><h3>Nächste · <span class="lbl" id="nextLbl"></span></h3><div id="next"></div></div>
+  </div>
+  <div class="controls">
+    <button class="big" data-cmd="prev">◀ Zurück</button>
+    <button class="big" data-cmd="next">Weiter ▶</button>
+  </div>
+  <div class="modes">
+    <button data-cmd="black" id="mBlack">Schwarz</button>
+    <button data-cmd="textoff" id="mText">Text aus</button>
+    <button data-cmd="logo" id="mLogo">Logo</button>
+    <button data-cmd="clock" id="mClock">Uhr</button>
+    <button data-cmd="normal">Normal</button>
+  </div>
+  <div class="upload">
+    <label>📷 Foto oder Bild vom Gerät zeigen<input id="file" type="file" accept="image/*"></label>
+  </div>
+  <h2>Ablauf – Folie antippen, um sie zu zeigen</h2>
+  <div class="items" id="items"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let state = null, openItems = new Set(), lastItemsKey = "";
+
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", 2500); }
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+function slideHtml(s, big) {
+  if (!s) return '<div class="txt tr">Ende</div>';
+  if (s.image) return `<img src="/api/file/${s.image}" alt="">`;
+  let h = `<div class="txt">${esc(s.text || "")}`;
+  if (s.translation) h += `\n<span class="tr">${esc(s.translation)}</span>`;
+  return h + "</div>";
+}
+
+function fmtCountdown(sec) {
+  if (sec === null || sec === undefined) return "";
+  const neg = sec < 0, a = Math.abs(sec);
+  return (neg ? "−" : "") + Math.floor(a / 60) + ":" + String(a % 60).padStart(2, "0");
+}
+
+function render(s) {
+  state = s;
+  document.body.classList.toggle("viewonly", !s.control);
+  $("clock").textContent = s.time;
+  $("title").textContent = s.title || "";
+  const cd = $("countdown");
+  cd.textContent = fmtCountdown(s.countdown);
+  cd.style.color = s.countdown === null ? "" : s.countdown < 0 ? "var(--live)" : s.countdown < 60 ? "var(--warn)" : "#3ecf6e";
+  const badge = $("badge");
+  const modeText = {black:"SCHWARZ", textoff:"TEXT AUS", logo:"LOGO"}[s.mode];
+  badge.textContent = modeText || (s.live ? "LIVE" : "BEREIT");
+  badge.classList.toggle("off", !s.live || !!modeText);
+  const banner = $("banner");
+  banner.style.display = modeText || s.overlay ? "block" : "none";
+  banner.textContent = modeText ? `Beamer zeigt gerade: ${modeText.toLowerCase()}` : (s.overlay ? `Einblendung aktiv: ${s.overlay}` : "");
+  const msg = $("message");
+  msg.style.display = s.message ? "block" : "none";
+  msg.textContent = s.message || "";
+  $("nowLbl").textContent = s.current ? s.current.label : "";
+  $("nextLbl").textContent = s.next ? s.next.label : "";
+  $("now").innerHTML = s.current ? slideHtml(s.current, true) : '<div class="txt tr">Nichts live</div>';
+  $("next").innerHTML = slideHtml(s.next, false);
+  $("mBlack").classList.toggle("on", s.mode === "black");
+  $("mText").classList.toggle("on", s.mode === "textoff");
+  $("mLogo").classList.toggle("on", s.mode === "logo");
+  $("mClock").classList.toggle("on", !!s.clock_overlay);
+  renderItems(s);
+}
+
+function renderItems(s) {
+  // Only rebuild the list when it changed (keeps the scroll position).
+  const key = JSON.stringify([s.items, s.live, [...openItems]]);
+  if (key === lastItemsKey) return;
+  lastItemsKey = key;
+  const box = $("items");
+  box.innerHTML = s.items.map((it, i) => {
+    const live = s.live && s.live.item === i;
+    const slides = it.slides.map((sl, j) => {
+      const isLive = live && s.live.slide === j;
+      const body = sl.image ? `<img loading="lazy" src="/api/file/${sl.image}" alt="">` : `<div class="s">${esc(sl.text || "")}</div>`;
+      return `<div class="slide${isLive ? " live" : ""}" data-item="${i}" data-slide="${j}"><b>${j + 1} ${esc(sl.label)}</b>${body}</div>`;
+    }).join("");
+    const open = openItems.has(i) || (live && !openItems.has(-1 - i));
+    return `<div class="item${live ? " live" : ""}${open ? " open" : ""}" data-i="${i}"><div class="head"><span class="ic">${esc(it.icon)}</span><span>${esc(it.title)}</span></div><div class="slides">${slides}</div></div>`;
+  }).join("") || '<div class="tr">Der Ablaufplan ist leer.</div>';
+}
+
+async function poll() {
+  try {
+    const r = await fetch("/api/state", {cache:"no-store"});
+    if (r.status === 401) { showLogin(); return; }
+    if (r.ok) { $("login").style.display = "none"; $("app").style.display = "block"; render(await r.json()); }
+  } catch (e) { $("title").textContent = "Keine Verbindung zu SongStreamer …"; }
+  setTimeout(poll, 600);
+}
+
+function showLogin() { $("app").style.display = "none"; $("login").style.display = "block"; $("pw").focus(); }
+
+async function login() {
+  const r = await fetch("/api/login", {method:"POST", body:$("pw").value});
+  if (r.ok) { $("loginErr").textContent = ""; poll(); } else { $("loginErr").textContent = "Falsches Passwort"; }
+}
+
+async function cmd(body) {
+  if (state && !state.control) return;
+  const r = await fetch("/api/cmd", {method:"POST", body:JSON.stringify(body)});
+  if (r.status === 401) showLogin(); else if (!r.ok) toast(await r.text());
+}
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-cmd]");
+  if (b) { cmd({cmd:b.dataset.cmd}); return; }
+  const sl = e.target.closest(".slide");
+  if (sl) { cmd({cmd:"goto", item:+sl.dataset.item, slide:+sl.dataset.slide}); return; }
+  const head = e.target.closest(".item > .head");
+  if (head) {
+    const i = +head.parentElement.dataset.i;
+    const isOpen = head.parentElement.classList.contains("open");
+    openItems.delete(i); openItems.delete(-1 - i);
+    if (!isOpen) openItems.add(i); else if (state && state.live && state.live.item === i) openItems.add(-1 - i);
+    lastItemsKey = ""; renderItems(state);
+  }
+});
+$("loginBtn").onclick = login;
+$("pw").addEventListener("keydown", e => { if (e.key === "Enter") login(); });
+$("file").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  toast("Bild wird gesendet …");
+  const r = await fetch("/api/upload", {method:"POST", headers:{"X-Filename": encodeURIComponent(f.name).replace(/%/g, "")}, body:f});
+  toast(r.ok ? "Bild wird gezeigt" : await r.text());
+  e.target.value = "";
+});
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if (["ArrowRight", "ArrowDown", "PageDown", " "].includes(e.key)) { e.preventDefault(); cmd({cmd:"next"}); }
+  if (["ArrowLeft", "ArrowUp", "PageUp"].includes(e.key)) { e.preventDefault(); cmd({cmd:"prev"}); }
+});
+poll();
+</script>
+</body>
+</html>
