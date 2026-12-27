@@ -31,6 +31,7 @@ impl SongStreamerApp {
         Panel::top("top_bar").show(ui, |ui| {
             egui::MenuBar::new().ui(ui, |ui| {
                 ui.menu_button("Datei", |ui| self.file_menu(ui));
+                ui.menu_button("Einfügen", |ui| self.insert_menu(ui));
                 ui.menu_button("Lieder", |ui| {
                     if ui.button("Neues Lied…").clicked() {
                         self.editor = Some(SongEditor::new_song());
@@ -221,8 +222,105 @@ impl SongStreamerApp {
         }
     }
 
+    /// Menu "Einfügen": new items go behind the selected one.
+    fn insert_menu(&mut self, ui: &mut egui::Ui) {
+        if ui.button("Bibel…").clicked() {
+            self.bible_dialog = Some(BibleDialog::new(self.settings.bible.clone()));
+        }
+        if ui.button("Text…").clicked() {
+            self.text_dialog = Some(TextDialog::new(false));
+        }
+        if ui.button("Bild…").clicked() {
+            self.pick_image();
+        }
+        if ui
+            .button("Diashow…")
+            .on_hover_text("Mehrere Bilder als ein Element, auf Wunsch automatisch weiterschalten")
+            .clicked()
+            && let Some(paths) = self.pick_image_paths()
+        {
+            let title = format!("Diashow ({} Bilder)", paths.len());
+            self.add_item(ScheduleItem::Slideshow {
+                paths,
+                title,
+                seconds: 0,
+            });
+        }
+        ui.separator();
+        if ui
+            .button("Video…")
+            .on_hover_text("Videodatei; läuft, sobald sie live ist")
+            .clicked()
+            && let Some(path) = pick_file("Videos", VIDEO_EXTENSIONS)
+        {
+            let title = file_title(&path);
+            self.add_item(ScheduleItem::Video {
+                path,
+                title,
+                looped: false,
+                muted: false,
+                auto_next: false,
+            });
+        }
+        if ui
+                .button("Musik…")
+                .on_hover_text("Musikdatei; startet, sobald sie live ist, und läuft beim Weiterschalten im Hintergrund weiter")
+                .clicked()
+                && let Some(path) = pick_file("Musik", AUDIO_EXTENSIONS)
+            {
+                let title = file_title(&path);
+                self.add_item(ScheduleItem::Audio { path, title, looped: false });
+            }
+        ui.separator();
+        if ui.button("Überschrift…").clicked() {
+            self.text_dialog = Some(TextDialog::new(true));
+        }
+        if ui
+            .button("PDF / PowerPoint…")
+            .on_hover_text(
+                "PDF, PowerPoint (.pptx/.ppt), Keynote oder Impress – jede Seite wird eine Folie",
+            )
+            .clicked()
+            && let Some(path) = self.pick_document_path()
+        {
+            let title = file_title(&path);
+            self.add_item(ScheduleItem::Document { path, title });
+        }
+        if ui
+            .button("Kamera…")
+            .on_hover_text("Webcam, Capture-Karte oder OBS Virtual Camera")
+            .clicked()
+        {
+            self.camera_dialog = Some(CameraDialog::new(&mut self.cameras));
+        }
+        if ui
+            .button("Countdown…")
+            .on_hover_text("Zählt für die Gemeinde herunter, z. B. bis zum Beginn")
+            .clicked()
+        {
+            self.countdown_dialog = Some(Default::default());
+        }
+        if ui
+            .button("Eigene Folien…")
+            .on_hover_text("Folien frei gestalten: Text, Formen und Bilder")
+            .clicked()
+        {
+            self.designer = Some(crate::ui::designer::Designer::new());
+        }
+        if ui
+            .button("Uhr")
+            .on_hover_text("Große Uhr mit Datum, z. B. vor Gottesdienstbeginn")
+            .clicked()
+        {
+            self.add_item(ScheduleItem::Clock {
+                title: "Uhr".into(),
+            });
+        }
+    }
+
     fn file_menu(&mut self, ui: &mut egui::Ui) {
         if ui.button("Neuer Ablauf").clicked() {
+            self.autosave_now();
             if self.schedule_dirty {
                 self.confirm_new = true;
             } else {
@@ -281,6 +379,7 @@ impl SongStreamerApp {
         self.schedule = Default::default();
         self.schedule_path = None;
         self.schedule_dirty = false;
+        self.settings.last_schedule = None;
         self.presentation = Default::default();
         self.selected = None;
         self.rebuild_slides();
@@ -328,72 +427,6 @@ impl SongStreamerApp {
                 ui.weak("(geändert)");
             }
         });
-        ui.horizontal_wrapped(|ui| {
-            if ui.small_button("+ Bibel").clicked() {
-                self.bible_dialog = Some(BibleDialog::new(self.settings.bible.clone()));
-            }
-            if ui.small_button("+ Text").clicked() {
-                self.text_dialog = Some(TextDialog::new(false));
-            }
-            if ui.small_button("+ Bild").clicked() {
-                self.pick_image();
-            }
-            if ui
-                .small_button("+ Diashow")
-                .on_hover_text("Mehrere Bilder als ein Element, auf Wunsch automatisch weiterschalten")
-                .clicked()
-                && let Some(paths) = self.pick_image_paths()
-            {
-                let title = format!("Diashow ({} Bilder)", paths.len());
-                self.add_item(ScheduleItem::Slideshow { paths, title, seconds: 0 });
-            }
-            if ui
-                .small_button("+ Video")
-                .on_hover_text("Videodatei; läuft, sobald sie live ist")
-                .clicked()
-                && let Some(path) = pick_file("Videos", VIDEO_EXTENSIONS)
-            {
-                let title = file_title(&path);
-                self.add_item(ScheduleItem::Video { path, title, looped: false, muted: false, auto_next: false });
-            }
-            if ui
-                .small_button("+ Musik")
-                .on_hover_text("Musikdatei; startet, sobald sie live ist, und läuft beim Weiterschalten im Hintergrund weiter")
-                .clicked()
-                && let Some(path) = pick_file("Musik", AUDIO_EXTENSIONS)
-            {
-                let title = file_title(&path);
-                self.add_item(ScheduleItem::Audio { path, title, looped: false });
-            }
-            if ui.small_button("+ Überschrift").clicked() {
-                self.text_dialog = Some(TextDialog::new(true));
-            }
-            if ui
-                .small_button("+ PDF / PowerPoint")
-                .on_hover_text("PDF, PowerPoint (.pptx/.ppt), Keynote oder Impress – jede Seite wird eine Folie")
-                .clicked()
-                && let Some(path) = self.pick_document_path()
-            {
-                let title = file_title(&path);
-                self.add_item(ScheduleItem::Document { path, title });
-            }
-            if ui
-                .small_button("+ Kamera")
-                .on_hover_text("Webcam, Capture-Karte oder OBS Virtual Camera")
-                .clicked()
-            {
-                self.camera_dialog = Some(CameraDialog::new(&mut self.cameras));
-            }
-            if ui.small_button("+ Countdown").on_hover_text("Zählt für die Gemeinde herunter, z. B. bis zum Beginn").clicked() {
-                self.countdown_dialog = Some(Default::default());
-            }
-            if ui.small_button("+ Eigene Folien").on_hover_text("Folien frei gestalten: Text, Formen und Bilder").clicked() {
-                self.designer = Some(crate::ui::designer::Designer::new());
-            }
-            if ui.small_button("+ Uhr").on_hover_text("Große Uhr mit Datum, z. B. vor Gottesdienstbeginn").clicked() {
-                self.add_item(ScheduleItem::Clock { title: "Uhr".into() });
-            }
-        });
         ui.separator();
 
         let mut action = None;
@@ -403,7 +436,7 @@ impl SongStreamerApp {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 if n == 0 {
-                    ui.weak("Noch leer. Lieder unten suchen und mit + hinzufügen.");
+                    ui.weak("Noch leer. Lieder unten suchen und mit + hinzufügen, alles andere über das Menü „Einfügen“.");
                 }
                 for (i, item) in self.schedule.items.iter().enumerate() {
                     let is_live = self.presentation.item == Some(i);

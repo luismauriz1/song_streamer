@@ -117,6 +117,7 @@ impl SongStreamerApp {
                     self.churchtools.events = e;
                 }
                 Answer::Agenda(name, Ok((agenda, songs))) => {
+                    self.autosave_now();
                     if self.schedule_dirty {
                         self.churchtools.pending = Some((name, agenda, songs));
                     } else {

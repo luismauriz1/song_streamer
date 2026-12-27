@@ -3,6 +3,8 @@
 // CI/CD für SongStreamer auf einem Ubuntu-24.04-Agent:
 //   Tests → Linux-Build → Windows-Build (Cross-Compiling mit MinGW)
 //   → Upload nach Artifactory (nur Branch main).
+// Trägt der gebaute Commit das Tag v<Version aus Cargo.toml>, kommt dazu:
+//   → Mac-Build auf dem Agent mit dem Label "macos" → GitHub-Release mit allen Dateien.
 //
 // Benötigte Pakete im Jenkins-Image bzw. auf dem Agent (siehe README, Abschnitt "CI/CD"):
 //   apt-get install build-essential pkg-config curl zip nasm mingw-w64 \
@@ -16,13 +18,14 @@ pipeline {
     options {
         buildDiscarder(logRotator(numToKeepStr: '20'))
         disableConcurrentBuilds()
-        timeout(time: 60, unit: 'MINUTES')
+        timeout(time: 90, unit: 'MINUTES')
     }
 
     environment {
         // Basis-URL der Artifactory-REST-Schnittstelle und Ziel-Repository (Typ "Generic").
         ART_URL  = 'https://artifacts.luispalle.de/artifactory'
         ART_REPO = 'songstreamer'
+        GH_REPO  = 'luismauriz1/song_streamer'
         CARGO_TERM_COLOR = 'never'
     }
 
@@ -44,6 +47,7 @@ pipeline {
                     done
                     rustc --version
                     cargo --version
+                    rm -rf dist
                 '''
                 script {
                     env.APP_VERSION = sh(
@@ -51,6 +55,16 @@ pipeline {
                         returnStdout: true
                     ).trim()
                     env.SHORT_SHA = sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim()
+                    // Release = this commit carries the version tag (annotated tags end in ^{}).
+                    env.RELEASE = sh(
+                        script: '''
+                            git ls-remote "https://github.com/$GH_REPO.git" \
+                                "refs/tags/v$APP_VERSION" "refs/tags/v$APP_VERSION^{}" \
+                                | grep -q "^$(git rev-parse HEAD)" && echo ja || echo nein
+                        ''',
+                        returnStdout: true
+                    ).trim()
+                    echo "Release: ${env.RELEASE}"
                     currentBuild.displayName = "#${env.BUILD_NUMBER} ${env.APP_VERSION} (${env.SHORT_SHA})"
                 }
             }
@@ -95,6 +109,37 @@ pipeline {
             }
         }
 
+        stage('macOS bauen') {
+            when {
+                branch 'main'
+                environment name: 'RELEASE', value: 'ja'
+            }
+            steps {
+                script {
+                    // Without the Mac the release still gets the Linux and Windows files; a
+                    // later run of the same commit adds the Mac app.
+                    try {
+                        timeout(time: 40, unit: 'MINUTES') {
+                            node('macos') {
+                                checkout scm
+                                sh '''
+                                    set -eu
+                                    ./packaging/macos/build_app.sh
+                                    mkdir -p dist
+                                    rm -f dist/*
+                                    cp target/macos/SongStreamer.zip "dist/SongStreamer-$APP_VERSION-macos-$(uname -m).zip"
+                                '''
+                                stash name: 'macos', includes: 'dist/*.zip'
+                            }
+                        }
+                        unstash 'macos'
+                    } catch (err) {
+                        unstable("Keine Mac-App in diesem Lauf: ${err}")
+                    }
+                }
+            }
+        }
+
         stage('Nach Artifactory hochladen') {
             when { branch 'main' }
             steps {
@@ -115,6 +160,30 @@ pipeline {
                         done
                         echo "Fertig: ${target}/"
                     '''
+                }
+            }
+        }
+
+        stage('GitHub-Release') {
+            when {
+                branch 'main'
+                environment name: 'RELEASE', value: 'ja'
+            }
+            steps {
+                script {
+                    try {
+                        withCredentials([string(credentialsId: 'github-release', variable: 'GITHUB_TOKEN')]) {
+                            sh '''
+                                set -eu
+                                git fetch -q --force "https://github.com/$GH_REPO.git" \
+                                    "refs/tags/v$APP_VERSION:refs/tags/v$APP_VERSION"
+                                sh packaging/jenkins/github_release.sh "$GH_REPO" "v$APP_VERSION" \
+                                    dist/*.tar.gz dist/*.zip
+                            '''
+                        }
+                    } catch (err) {
+                        unstable("GitHub-Release nicht angelegt (Credential 'github-release' vorhanden?): ${err}")
+                    }
                 }
             }
         }

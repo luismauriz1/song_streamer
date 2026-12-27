@@ -10,6 +10,8 @@ Vorhandene SongBeamer-Lieder (`.sng`) und -Abläufe (`.col`) lassen sich öffnen
 
 ![Hauptfenster](docs/bilder/hauptfenster.png)
 
+**Download:** [fertige Versionen für Windows, Mac und Linux](https://github.com/luismauriz1/song_streamer/releases)
+
 ## Mac-App
 
 ```sh
@@ -39,7 +41,7 @@ nicht mitgeliefert.
 ## Bedienung in Kürze
 
 1. Links unten ein Lied suchen und mit **+** (oder Doppelklick) in den Ablaufplan übernehmen.
-   Bibelstellen, Textfolien, Bilder und Überschriften fügen die Knöpfe über dem Ablaufplan hinzu.
+   Bibelstellen, Textfolien, Bilder und mehr stehen im Menü **Einfügen**.
 2. Ein Element im Ablaufplan anklicken: In der Mitte erscheinen seine Folien.
    **Ein Klick auf eine Folie schaltet sie live.**
 3. **📺 Ausgabe** öffnet das Beamerfenster. Fenster auf den Beamer ziehen, dann **F11** oder Doppelklick
@@ -58,15 +60,15 @@ nicht mitgeliefert.
 
 ### Uhr, PDF, PowerPoint und Kamera
 
-- **Uhr:** „◷ Uhr“ (Taste U) blendet Uhrzeit und Datum in einer Ecke des Beamerbilds ein. „+ Uhr“ fügt
+- **Uhr:** „◷ Uhr“ (Taste U) blendet Uhrzeit und Datum in einer Ecke des Beamerbilds ein. „Einfügen → Uhr“ fügt
   eine bildschirmfüllende Uhr in den Ablauf ein, z. B. vor Gottesdienstbeginn. Position, Größe, Datum und
   Sekunden stellst du unter Extras → Einstellungen → Uhr ein.
-- **PDF / PowerPoint:** „+ PDF / PowerPoint“ nimmt PDF, `.pptx`/`.ppt`/`.pps(x)`, Keynote (`.key`) und
+- **PDF / PowerPoint:** „Einfügen → PDF / PowerPoint“ nimmt PDF, `.pptx`/`.ppt`/`.pps(x)`, Keynote (`.key`) und
   Impress (`.odp`) auf. Jede Seite wird eine Folie. PDFs rendert SongStreamer selbst. Präsentationen werden
   zuerst in PDF umgewandelt: mit LibreOffice, falls installiert, auf dem Mac sonst mit Keynote oder
   PowerPoint, unter Windows mit PowerPoint. Die Seiten werden zwischengespeichert. Animationen und
   Videos in Präsentationen werden nicht abgespielt.
-- **Kamera:** „+ Kamera“ bindet Webcams, Capture-Karten oder die **OBS Virtual Camera** ein (in OBS
+- **Kamera:** „Einfügen → Kamera“ bindet Webcams, Capture-Karten oder die **OBS Virtual Camera** ein (in OBS
   „Virtuelle Kamera starten“). Das Live-Bild läuft nur, solange die Kamera live, als nächste Folie oder in
   der Vorschau gebraucht wird. `cargo run -p songstreamer --example list_cameras` listet die gefundenen
   Kameras.
@@ -146,7 +148,7 @@ crates/app    egui-Oberfläche: Panels, Dialoge, Renderer, Beamerfenster
 assets/       Beispiellieder und Demo-Bibel (werden beim ersten Start kopiert)
 ```
 
-## Stand (Version 3.0.0)
+## Stand (Version 3.1.0)
 
 - **0.1:** Liederdatenbank mit Volltextsuche und Editor, Ablaufplan, `.col`-Import, Live-Steuerung,
   Beamerfenster, zweisprachige Lieder, Zefania-Bibeln, Einblendungen
@@ -158,6 +160,7 @@ assets/       Beispiellieder und Demo-Bibel (werden beim ersten Start kopiert)
   (Kinderruf), Lauftext, Notizen, Web-Schnittstelle für Companion
 - **3.0:** Folien-Designer, Darstellungs-Vorlagen je Element und Ausgabe, Ebenen je Ausgabe,
   Hintergrundwechsel live, Bedienungsanleitung
+- **3.1:** Menü „Einfügen“, automatisches Sichern des Ablaufs, Downloads als GitHub-Release
 
 Noch offen: Planning Center, XPS, Liedimport aus PowerPoint, gemeinsame Liederdatenbank im Netzwerk,
 Suche in SongSelect direkt im Programm und automatische CCLI-Meldung (beides nur als CCLI-Partner).
@@ -203,6 +206,35 @@ USER jenkins
 Rust installiert die Pipeline beim ersten Lauf selbst (nach `$HOME/.cargo`, im Container also ins Jenkins-Volume). In Jenkins werden ein
 Credential `artifactory` (Benutzername + Zugangs-Token) und ein Multibranch-Pipeline-Job
 auf dieses Repository gebraucht; GitHub meldet Pushes per Webhook an `/github-webhook/`.
+
+### Releases auf GitHub
+
+Trägt ein Commit auf `main` das Tag `v<Version aus Cargo.toml>`, baut die Pipeline zusätzlich die
+Mac-App und stellt alle Dateien unter
+[Releases](https://github.com/luismauriz1/song_streamer/releases) bereit:
+
+```sh
+git tag -a v3.1.0 -m "Was ist neu" && git push origin main v3.1.0
+```
+
+Dafür braucht Jenkins einmalig:
+
+1. **Credential** `github-release`, Typ „Secret text“: ein Fine-grained Token von GitHub, nur für dieses
+   Repository, mit dem Recht *Contents: Read and write*.
+2. **Mac-Agent** (optional, sonst fehlt nur die Mac-App): unter *Jenkins verwalten → Nodes* einen
+   Node `mac-mini` anlegen: *Permanent Agent*, Label `macos`, Nutzung *Only build jobs with label
+   expressions matching this node*, Startmethode *Launch agent by connecting it to the controller* mit
+   *WebSocket*, Remote-Verzeichnis `~/.jenkins-agent` als voller Pfad. Danach auf dem Mac:
+
+   ```sh
+   brew install openjdk@21
+   packaging/jenkins/mac_agent.sh            # fragt nach dem Secret des Nodes
+   packaging/jenkins/mac_agent.sh --remove   # entfernt den Dienst wieder
+   ```
+
+Der Agent führt Code aus dem Repository auf dem Mac aus. Deshalb im Multibranch-Job keine
+Pull Requests aus Forks bauen lassen. Fehlt beim Lauf etwas, wird der Build „instabil“; derselbe
+Commit kann erneut gebaut werden, dann ergänzt die Pipeline die fehlenden Dateien.
 
 ## Lizenz
 

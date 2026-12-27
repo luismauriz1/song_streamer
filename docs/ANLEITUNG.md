@@ -28,7 +28,7 @@ Wer zum ersten Mal dabei ist, liest Kapitel 1 bis 3. Der Rest ist zum Nachschlag
 
 ## 1. In fünf Minuten startklar
 
-1. **SongStreamer starten.** Beim ersten Start entsteht der Ordner `Dokumente/SongStreamer` mit
+1. **SongStreamer [herunterladen](https://github.com/luismauriz1/song_streamer/releases) und starten.** Beim ersten Start entsteht der Ordner `Dokumente/SongStreamer` mit
    Beispielliedern und einer kleinen Demo-Bibel.
 2. **Ein Lied in den Ablauf holen:** links unten bei „Lieder“ auf das **+** vor dem Titel klicken.
 3. **Beamer einschalten:** oben auf **📺 Ausgabe** klicken. Ein zweites Fenster öffnet sich. Zieh es auf
@@ -72,20 +72,21 @@ nachsehen, was als Nächstes kommt.
 
 ## 4. Den Ablauf vorbereiten
 
-Die Knöpfe über dem Ablaufplan fügen Elemente **hinter dem ausgewählten** ein:
+Lieder holst du unten links mit **+**. Alles andere steht im Menü **Einfügen** und kommt **hinter das
+ausgewählte** Element:
 
-| Knopf | Wofür |
+| Einfügen → | Wofür |
 |---|---|
-| + Bibel | Bibelstelle |
-| + Text | einfache Textfolien, etwa Abkündigungen |
-| + Bild, + Diashow | ein Bild oder mehrere, auf Wunsch mit automatischem Wechsel |
-| + Video, + Musik | Filmclip oder Hintergrundmusik |
-| + Überschrift | Zwischentitel zur Gliederung, die Gemeinde sieht ihn nicht |
-| + PDF / PowerPoint | jede Seite wird eine Folie |
-| + Kamera | Webcam oder OBS Virtual Camera |
-| + Countdown | „Der Gottesdienst beginnt in 4:32“ |
-| + Eigene Folien | frei gestaltete Folien, siehe [Kapitel 8](#8-eigene-folien-gestalten) |
-| + Uhr | große Uhr mit Datum |
+| Bibel | Bibelstelle |
+| Text | einfache Textfolien, etwa Abkündigungen |
+| Bild, Diashow | ein Bild oder mehrere, auf Wunsch mit automatischem Wechsel |
+| Video, Musik | Filmclip oder Hintergrundmusik |
+| Überschrift | Zwischentitel zur Gliederung, die Gemeinde sieht ihn nicht |
+| PDF / PowerPoint | jede Seite wird eine Folie |
+| Kamera | Webcam oder OBS Virtual Camera |
+| Countdown | „Der Gottesdienst beginnt in 4:32“ |
+| Eigene Folien | frei gestaltete Folien, siehe [Kapitel 8](#8-eigene-folien-gestalten) |
+| Uhr | große Uhr mit Datum |
 
 **Reihenfolge ändern:** Element auswählen und unter der Liste auf ⬆ oder ⬇ klicken. Rechtsklick auf ein
 Element zeigt weitere Befehle.
@@ -93,7 +94,13 @@ Element zeigt weitere Befehle.
 **Notizen:** Wählst du ein Element aus, erscheint über den Folien das Feld „Notiz“, zum Beispiel für
 „Licht dimmen“. Notizen sehen nur Technik und Bühne, nie die Gemeinde.
 
-**Speichern:** Datei → Ablauf speichern. Beim nächsten Start öffnet sich der letzte Ablauf von selbst.
+**Speichern:** Jede Änderung wird nach etwa einer Sekunde automatisch gesichert, auch beim Schließen. Ein
+neuer Ablauf heißt zuerst zum Beispiel „Ablauf 2026-12-28“ und liegt in `Dokumente/SongStreamer/Plans`.
+Einen eigenen Namen gibst du mit Datei → „Ablauf speichern unter…“. Beim nächsten Start öffnet sich der
+letzte Ablauf von selbst.
+
+**Alter Stand gesucht?** Bevor ein geöffneter Ablauf das erste Mal geändert wird, legt SongStreamer eine
+Kopie in `Plans/Sicherungen` ab. Die letzten 30 bleiben dort und lassen sich mit „Ablauf öffnen…“ laden.
 
 **Ausdrucken:** Datei → Als PDF speichern → „Ablaufplan mit Notizen…“.
 
@@ -143,7 +150,7 @@ Im Ablauf wählst du dann über den Folien, welches Arrangement gilt.
 
 ## 6. Bibelstellen
 
-**+ Bibel** klicken und die Stelle eingeben, etwa `Joh 3,16-18` oder `Psalm 23`. Lange Abschnitte werden
+**Einfügen → Bibel…** wählen und die Stelle eingeben, etwa `Joh 3,16-18` oder `Psalm 23`. Lange Abschnitte werden
 automatisch auf mehrere Folien verteilt.
 
 - **Wort suchen:** Im selben Fenster findet die Suche Verse nach Wörtern.
@@ -163,11 +170,11 @@ automatisch auf mehrere Folien verteilt.
 
 Danach SongStreamer neu starten.
 
-- **Video als Folie:** „+ Video“. Es startet, sobald es live ist. Über den Folien stellst du „Schleife“,
+- **Video als Folie:** Einfügen → „Video…“. Es startet, sobald es live ist. Über den Folien stellst du „Schleife“,
   „ohne Ton“ und „danach weiter“ ein.
 - **Video als bewegter Hintergrund:** im Liededitor bei „Hintergrund“, in den Einstellungen unter
   „Darstellung“ oder live rechts bei „Hintergrund“ eine Videodatei wählen. Es läuft stumm in Schleife.
-- **Musik:** „+ Musik“. Sie läuft weiter, während du andere Folien zeigst, bis du rechts auf
+- **Musik:** Einfügen → „Musik…“. Sie läuft weiter, während du andere Folien zeigst, bis du rechts auf
   „Ausblenden“ klickst.
 - **Steuern:** Rechts erscheinen Pause, Zeitleiste und Lautstärke. Taste **P** hält an und setzt fort.
 - **Diashow:** mehrere Bilder wählen und einstellen, nach wie vielen Sekunden gewechselt wird.
@@ -181,7 +188,7 @@ Animationen und eingebettete Videos werden nicht abgespielt.
 
 ![Folien-Designer](bilder/folien-designer.png)
 
-1. **+ Eigene Folien** klicken.
+1. **Einfügen → Eigene Folien…** wählen.
 2. Links bei „+ Folie“ ein Muster wählen, zum Beispiel „Titel und Text“.
 3. Oben mit „+ Text“, „+ Rechteck“, „+ Ellipse“ oder „+ Bild“ Elemente hinzufügen.
 4. Elemente mit der Maus **ziehen**. Das blaue Quadrat unten rechts ändert die **Größe**. In der Nähe

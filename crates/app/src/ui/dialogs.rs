@@ -846,7 +846,7 @@ impl SongStreamerApp {
                         });
                         ui.end_row();
                     });
-                    ui.weak("Einblenden mit „◷ Uhr“ oben oder Taste U. Das Element „+ Uhr“ zeigt sie bildschirmfüllend.");
+                    ui.weak("Einblenden mit „◷ Uhr“ oben oder Taste U. „Einfügen → Uhr“ zeigt sie bildschirmfüllend.");
                 }
 
                 ui.separator();

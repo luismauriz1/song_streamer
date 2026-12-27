@@ -2,6 +2,7 @@
 //! SongStreamer core: data model, file formats and presentation logic.
 //! Contains no GUI code so everything here can be unit-tested.
 
+pub mod autosave;
 pub mod bible;
 pub mod chords;
 pub mod churchtools;

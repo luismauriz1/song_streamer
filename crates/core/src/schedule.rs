@@ -209,7 +209,12 @@ impl Schedule {
         let mut copy = self.clone();
         copy.version = 1;
         let text = serde_json::to_string_pretty(&copy)?;
-        std::fs::write(path, text).map_err(|e| CoreError::io(path, e))
+        // Write a new file and swap it in: a crash never leaves half a schedule.
+        let mut tmp = path.as_os_str().to_owned();
+        tmp.push(".neu");
+        let tmp = PathBuf::from(tmp);
+        std::fs::write(&tmp, text).map_err(|e| CoreError::io(&tmp, e))?;
+        std::fs::rename(&tmp, path).map_err(|e| CoreError::io(path, e))
     }
 
     pub fn move_item(&mut self, from: usize, to: usize) {

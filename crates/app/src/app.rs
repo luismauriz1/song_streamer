@@ -35,6 +35,10 @@ pub struct SongStreamerApp {
     pub schedule: Schedule,
     pub schedule_path: Option<PathBuf>,
     pub schedule_dirty: bool,
+    /// When to save the changed schedule automatically.
+    autosave_at: Option<std::time::Instant>,
+    /// File that was already copied to the backups since it was opened.
+    backed_up: Option<PathBuf>,
     /// Slides per schedule item (or an error message), rebuilt on every change.
     pub slides: Vec<Result<Vec<SlideContent>, ItemError>>,
     ctx: egui::Context,
@@ -142,6 +146,8 @@ impl SongStreamerApp {
             schedule: Schedule::default(),
             schedule_path: None,
             schedule_dirty: false,
+            autosave_at: None,
+            backed_up: None,
             slides: Vec::new(),
             selected: None,
             presentation: Presentation::default(),
@@ -532,6 +538,13 @@ impl SongStreamerApp {
     }
 
     pub fn open_schedule(&mut self, path: &Path) {
+        self.autosave_now();
+        if self.schedule_dirty {
+            self.status =
+                "Der aktuelle Ablauf ließ sich nicht sichern. Bitte zuerst speichern.".into();
+            return;
+        }
+        self.backed_up = None;
         let result = if path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("col"))
@@ -579,12 +592,79 @@ impl SongStreamerApp {
         match self.schedule.save(&path) {
             Ok(()) => {
                 self.schedule_dirty = false;
+                self.backed_up = Some(path.clone());
                 self.schedule_path = Some(path.clone());
                 self.settings.last_schedule = Some(path.clone());
                 self.save_settings();
                 self.status = format!("Gespeichert: {}", path.display());
             }
             Err(e) => self.status = format!("Speichern fehlgeschlagen: {e}"),
+        }
+    }
+
+    /// Save a changed schedule about a second after the change.
+    fn autosave(&mut self, ctx: &egui::Context) {
+        if !self.schedule_dirty {
+            self.autosave_at = None;
+            return;
+        }
+        let now = std::time::Instant::now();
+        let at = *self
+            .autosave_at
+            .get_or_insert(now + std::time::Duration::from_secs(1));
+        if now < at {
+            ctx.request_repaint_after(at - now);
+            return;
+        }
+        self.autosave_now();
+        // Still changed = the disk refused; try again later.
+        self.autosave_at = self
+            .schedule_dirty
+            .then(|| now + std::time::Duration::from_secs(30));
+    }
+
+    /// Save the schedule now if it has changes. A schedule without a file gets one in the
+    /// "Plans" folder.
+    pub fn autosave_now(&mut self) {
+        if !self.schedule_dirty || self.devshot.is_some() {
+            return;
+        }
+        if self.schedule_path.is_none() && self.schedule.items.is_empty() {
+            self.schedule_dirty = false;
+            return;
+        }
+        let now = chrono::Local::now();
+        let plans = self.settings.plans_dir();
+        let path = self.schedule_path.clone().unwrap_or_else(|| {
+            songstreamer_core::autosave::new_plan_path(&plans, &now.format("%Y-%m-%d").to_string())
+        });
+        let result = std::fs::create_dir_all(&plans)
+            .map_err(|e| e.to_string())
+            .and_then(|()| {
+                if self.backed_up.as_ref() != Some(&path) {
+                    songstreamer_core::autosave::backup(
+                        &plans,
+                        &path,
+                        &now.format("%Y-%m-%d %H-%M-%S").to_string(),
+                    )
+                    .map_err(|e| e.to_string())?;
+                }
+                self.schedule.save(&path).map_err(|e| e.to_string())
+            });
+        match result {
+            Ok(()) => {
+                self.schedule_dirty = false;
+                self.backed_up = Some(path.clone());
+                if self.schedule_path.is_none() {
+                    self.status = format!("Automatisch gesichert: {}", path.display());
+                }
+                self.schedule_path = Some(path.clone());
+                if self.settings.last_schedule.as_ref() != Some(&path) {
+                    self.settings.last_schedule = Some(path);
+                    self.save_settings();
+                }
+            }
+            Err(e) => self.status = format!("Automatisches Sichern fehlgeschlagen: {e}"),
         }
     }
 
@@ -1135,6 +1215,7 @@ impl eframe::App for SongStreamerApp {
         self.slides_panel(ui);
         self.dialogs(&ctx);
         self.churchtools_window(&ctx);
+        self.autosave(&ctx);
         self.report_window(&ctx);
 
         self.ndi_paint(&ctx);
@@ -1164,7 +1245,12 @@ impl eframe::App for SongStreamerApp {
     }
 
     fn save(&mut self, _storage: &mut dyn eframe::Storage) {
+        self.autosave_now();
         self.save_settings();
+    }
+
+    fn on_exit(&mut self) {
+        self.autosave_now();
     }
 }
 

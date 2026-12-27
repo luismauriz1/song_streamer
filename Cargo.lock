@@ -4432,7 +4432,7 @@ dependencies = [
 
 [[package]]
 name = "songstreamer"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "chrono",
  "directories",
@@ -4456,7 +4456,7 @@ dependencies = [
 
 [[package]]
 name = "songstreamer-core"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "encoding_rs",
  "quick-xml 0.43.0",
