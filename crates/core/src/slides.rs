@@ -23,9 +23,28 @@ pub enum SlideKind {
     Clock,
     /// Live camera image; the string is the device name.
     Camera(String),
+    Video {
+        path: PathBuf,
+        looped: bool,
+        muted: bool,
+    },
+    /// Music starts; the picture shows only the background.
+    Audio {
+        path: PathBuf,
+        looped: bool,
+    },
 }
 
-#[derive(Debug, Clone, PartialEq)]
+impl Default for SlideKind {
+    fn default() -> Self {
+        SlideKind::Text {
+            primary: Vec::new(),
+            translation: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct SlideContent {
     /// Short label for the slide tile, e.g. "Strophe 1" or "Johannes 3,16".
     pub label: String,
@@ -34,6 +53,8 @@ pub struct SlideContent {
     pub kind: SlideKind,
     /// Copyright line, shown on the first slide of a song.
     pub footer: Option<String>,
+    /// Main text with chords (`[G]text`) for the stage view; empty without chords.
+    pub chords: Vec<String>,
     /// Item-specific background that overrides the theme.
     pub background: Option<PathBuf>,
 }
@@ -114,7 +135,7 @@ pub fn build(item: &ScheduleItem, src: &mut Sources) -> Result<Vec<SlideContent>
                             translation,
                         },
                         footer: Some(format!("{} ({name})", s.label)),
-                        background: None,
+                        ..Default::default()
                     }
                 })
                 .collect())
@@ -130,8 +151,7 @@ pub fn build(item: &ScheduleItem, src: &mut Sources) -> Result<Vec<SlideContent>
                 label: title.clone(),
                 part: String::new(),
                 kind: SlideKind::Image(path.clone()),
-                footer: None,
-                background: None,
+                ..Default::default()
             }])
         }
         ScheduleItem::Text { title, body } => Ok(text_slides(title, body)),
@@ -140,8 +160,7 @@ pub fn build(item: &ScheduleItem, src: &mut Sources) -> Result<Vec<SlideContent>
             label: title.clone(),
             part: String::new(),
             kind: SlideKind::Clock,
-            footer: None,
-            background: None,
+            ..Default::default()
         }]),
         ScheduleItem::Slideshow { paths, title, .. } => {
             let slides: Vec<SlideContent> = paths
@@ -154,8 +173,7 @@ pub fn build(item: &ScheduleItem, src: &mut Sources) -> Result<Vec<SlideContent>
                         .unwrap_or_default(),
                     part: String::new(),
                     kind: SlideKind::Image(p.clone()),
-                    footer: None,
-                    background: None,
+                    ..Default::default()
                 })
                 .collect();
             if slides.is_empty() {
@@ -166,12 +184,44 @@ pub fn build(item: &ScheduleItem, src: &mut Sources) -> Result<Vec<SlideContent>
             }
             Ok(slides)
         }
+        ScheduleItem::Video {
+            path,
+            title,
+            looped,
+            muted,
+            ..
+        } => {
+            require_file(path, title)?;
+            Ok(vec![SlideContent {
+                label: title.clone(),
+                kind: SlideKind::Video {
+                    path: path.clone(),
+                    looped: *looped,
+                    muted: *muted,
+                },
+                ..Default::default()
+            }])
+        }
+        ScheduleItem::Audio {
+            path,
+            title,
+            looped,
+        } => {
+            require_file(path, title)?;
+            Ok(vec![SlideContent {
+                label: title.clone(),
+                kind: SlideKind::Audio {
+                    path: path.clone(),
+                    looped: *looped,
+                },
+                ..Default::default()
+            }])
+        }
         ScheduleItem::Camera { device, title } => Ok(vec![SlideContent {
             label: title.clone(),
             part: String::new(),
             kind: SlideKind::Camera(device.clone()),
-            footer: None,
-            background: None,
+            ..Default::default()
         }]),
         ScheduleItem::Document { path, title } => {
             if !path.exists() {
@@ -190,11 +240,21 @@ pub fn build(item: &ScheduleItem, src: &mut Sources) -> Result<Vec<SlideContent>
                     label: format!("Seite {} von {n}", i + 1),
                     part: String::new(),
                     kind: SlideKind::Image(page),
-                    footer: None,
-                    background: None,
+                    ..Default::default()
                 })
                 .collect())
         }
+    }
+}
+
+fn require_file(path: &Path, title: &str) -> Result<()> {
+    if path.exists() {
+        Ok(())
+    } else {
+        Err(CoreError::format(
+            title,
+            format!("Datei fehlt: {}", path.display()),
+        ))
     }
 }
 
@@ -264,6 +324,7 @@ pub fn song_slides(song: &Song, settings: &Settings) -> Vec<SlideContent> {
                 },
                 footer: None,
                 background: background.clone(),
+                chords: song.chord_lines(slide, settings.main_language),
             });
         }
     }
@@ -296,8 +357,7 @@ pub fn text_slides(title: &str, body: &str) -> Vec<SlideContent> {
                 primary: lines,
                 translation: vec![],
             },
-            footer: None,
-            background: None,
+            ..Default::default()
         })
         .collect()
 }

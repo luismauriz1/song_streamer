@@ -55,6 +55,65 @@ pub enum ScheduleItem {
         #[serde(default)]
         seconds: u32,
     },
+    /// Video file, played on the outputs when live.
+    Video {
+        path: PathBuf,
+        title: String,
+        #[serde(default)]
+        looped: bool,
+        #[serde(default)]
+        muted: bool,
+        /// Go to the next slide when the video has ended.
+        #[serde(default)]
+        auto_next: bool,
+    },
+    /// Music: starts when live and keeps playing in the background.
+    Audio {
+        path: PathBuf,
+        title: String,
+        #[serde(default)]
+        looped: bool,
+    },
+}
+
+/// One line of the schedule: the item plus settings every kind of item can have.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScheduleEntry {
+    #[serde(flatten)]
+    pub item: ScheduleItem,
+    /// Note for the operator (never shown to the congregation).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
+    /// Name of the arrangement used for this song (empty = the song's own order).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arrangement: Option<String>,
+    /// Name of the design template used for this item (none = standard).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template: Option<String>,
+}
+
+impl From<ScheduleItem> for ScheduleEntry {
+    fn from(item: ScheduleItem) -> Self {
+        ScheduleEntry {
+            item,
+            note: String::new(),
+            arrangement: None,
+            template: None,
+        }
+    }
+}
+
+impl std::ops::Deref for ScheduleEntry {
+    type Target = ScheduleItem;
+    fn deref(&self) -> &ScheduleItem {
+        &self.item
+    }
+}
+
+impl std::ops::DerefMut for ScheduleEntry {
+    fn deref_mut(&mut self) -> &mut ScheduleItem {
+        &mut self.item
+    }
 }
 
 impl ScheduleItem {
@@ -67,7 +126,9 @@ impl ScheduleItem {
             | ScheduleItem::Clock { title }
             | ScheduleItem::Document { title, .. }
             | ScheduleItem::Camera { title, .. }
-            | ScheduleItem::Slideshow { title, .. } => title.clone(),
+            | ScheduleItem::Slideshow { title, .. }
+            | ScheduleItem::Video { title, .. }
+            | ScheduleItem::Audio { title, .. } => title.clone(),
             ScheduleItem::Bible { reference, .. } => reference.clone(),
         }
     }
@@ -83,6 +144,25 @@ impl ScheduleItem {
             ScheduleItem::Document { .. } => "▤",
             ScheduleItem::Camera { .. } => "◉",
             ScheduleItem::Slideshow { .. } => "▦",
+            ScheduleItem::Video { .. } => "▶",
+            ScheduleItem::Audio { .. } => "🔊",
+        }
+    }
+
+    /// Kind of the item in words, e.g. for the printed running order.
+    pub fn kind_name(&self) -> &'static str {
+        match self {
+            ScheduleItem::Song { .. } => "Lied",
+            ScheduleItem::Bible { .. } => "Bibel",
+            ScheduleItem::Image { .. } => "Bild",
+            ScheduleItem::Text { .. } => "Text",
+            ScheduleItem::Header { .. } => "",
+            ScheduleItem::Clock { .. } => "Uhr",
+            ScheduleItem::Document { .. } => "Präsentation",
+            ScheduleItem::Camera { .. } => "Kamera",
+            ScheduleItem::Slideshow { .. } => "Diashow",
+            ScheduleItem::Video { .. } => "Video",
+            ScheduleItem::Audio { .. } => "Musik",
         }
     }
 
@@ -94,7 +174,7 @@ impl ScheduleItem {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Schedule {
     pub version: u32,
-    pub items: Vec<ScheduleItem>,
+    pub items: Vec<ScheduleEntry>,
 }
 
 impl Schedule {
@@ -124,6 +204,26 @@ pub fn is_image_path(path: &Path) -> bool {
     path.extension()
         .map(|e| e.to_string_lossy().to_lowercase())
         .is_some_and(|e| IMAGE_EXTENSIONS.contains(&e.as_str()))
+}
+
+/// File types the video decoder is offered.
+pub const VIDEO_EXTENSIONS: &[&str] = &[
+    "mp4", "m4v", "mov", "mkv", "avi", "webm", "wmv", "mpg", "mpeg", "ts", "flv",
+];
+pub const AUDIO_EXTENSIONS: &[&str] = &["mp3", "m4a", "aac", "flac", "ogg", "wav"];
+
+fn has_extension(path: &Path, list: &[&str]) -> bool {
+    path.extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .is_some_and(|e| list.contains(&e.as_str()))
+}
+
+pub fn is_video_path(path: &Path) -> bool {
+    has_extension(path, VIDEO_EXTENSIONS)
+}
+
+pub fn is_audio_path(path: &Path) -> bool {
+    has_extension(path, AUDIO_EXTENSIONS)
 }
 
 /// Import a SongBeamer `.col` schedule. Songs are matched by file name in the library;
@@ -164,6 +264,20 @@ pub fn import_col(text: &str, library: &Library) -> Schedule {
                         title: if caption.is_empty() { name } else { caption },
                         path: full,
                     }
+                } else if is_video_path(&path) {
+                    ScheduleItem::Video {
+                        title: if caption.is_empty() { name } else { caption },
+                        path: PathBuf::from(file.replace('\\', "/")),
+                        looped: false,
+                        muted: false,
+                        auto_next: false,
+                    }
+                } else if is_audio_path(&path) {
+                    ScheduleItem::Audio {
+                        title: if caption.is_empty() { name } else { caption },
+                        path: PathBuf::from(file.replace('\\', "/")),
+                        looped: false,
+                    }
                 } else {
                     ScheduleItem::Header {
                         title: if caption.is_empty() { name } else { caption },
@@ -172,7 +286,7 @@ pub fn import_col(text: &str, library: &Library) -> Schedule {
             }
             None => ScheduleItem::Header { title: caption },
         };
-        schedule.items.push(entry);
+        schedule.items.push(entry.into());
     }
     schedule
 }
@@ -294,16 +408,20 @@ mod tests {
         let s = import_col(COL, &lib);
         assert_eq!(s.items.len(), 4);
         assert_eq!(
-            s.items[0],
+            s.items[0].item,
             ScheduleItem::Header {
                 title: "Begrüßung".into()
             }
         );
-        assert!(matches!(&s.items[1], ScheduleItem::Song { title, .. } if title == "Mein Lied"));
         assert!(
-            matches!(&s.items[2], ScheduleItem::Header { title } if title.starts_with("Sehr langer Titel"))
+            matches!(&s.items[1].item, ScheduleItem::Song { title, .. } if title == "Mein Lied")
         );
-        assert!(matches!(&s.items[3], ScheduleItem::Image { title, .. } if title == "Logo.png"));
+        assert!(
+            matches!(&s.items[2].item, ScheduleItem::Header { title } if title.starts_with("Sehr langer Titel"))
+        );
+        assert!(
+            matches!(&s.items[3].item, ScheduleItem::Image { title, .. } if title == "Logo.png")
+        );
     }
 
     #[test]
@@ -313,15 +431,23 @@ mod tests {
             items: vec![
                 ScheduleItem::Header {
                     title: "Anfang".into(),
-                },
+                }
+                .into(),
                 ScheduleItem::Text {
                     title: "Info".into(),
                     body: "a\n\nb".into(),
-                },
+                }
+                .into(),
             ],
         };
         let json = serde_json::to_string(&s).unwrap();
         assert!(json.contains("\"type\":\"header\""));
+        assert_eq!(serde_json::from_str::<Schedule>(&json).unwrap(), s);
+        // Empty extras are not written, so older versions can still read the file.
+        assert!(!json.contains("note") && !json.contains("template"));
+        let mut s = s;
+        s.items[0].note = "leise".into();
+        let json = serde_json::to_string(&s).unwrap();
         assert_eq!(serde_json::from_str::<Schedule>(&json).unwrap(), s);
     }
 }

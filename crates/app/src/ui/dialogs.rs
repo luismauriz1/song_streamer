@@ -13,6 +13,11 @@ use songstreamer_core::song::{SngEncoding, Song};
 
 use crate::app::SongStreamerApp;
 
+/// Pictures and videos can both be backgrounds.
+const BACKGROUND_EXTENSIONS: &[&str] = &[
+    "jpg", "jpeg", "png", "bmp", "gif", "webp", "mp4", "m4v", "mov", "mkv", "avi", "webm", "wmv",
+];
+
 #[derive(PartialEq)]
 enum Action {
     None,
@@ -28,6 +33,8 @@ pub struct SongEditor {
     author: String,
     copyright: String,
     ccli: String,
+    key: String,
+    transpose: i32,
     verse_order: String,
     two_languages: bool,
     background: String,
@@ -55,6 +62,8 @@ impl SongEditor {
             author: h("Author"),
             copyright: h("(c)"),
             ccli: h("CCLI"),
+            key: h("Key"),
+            transpose: song.transpose_steps(),
             verse_order: h("VerseOrder"),
             two_languages: song.lang_count() >= 2,
             background: h("BackgroundImage"),
@@ -71,6 +80,12 @@ impl SongEditor {
         song.set_optional_header("Author", &self.author);
         song.set_optional_header("(c)", &self.copyright);
         song.set_optional_header("CCLI", &self.ccli);
+        song.set_optional_header("Key", &self.key);
+        if self.transpose == 0 {
+            song.remove_header("Transpose");
+        } else {
+            song.set_header("Transpose", &self.transpose.to_string());
+        }
         song.set_optional_header("VerseOrder", &self.verse_order);
         song.set_optional_header("BackgroundImage", &self.background);
         song.set_header("Editor", "SongStreamer");
@@ -105,6 +120,14 @@ impl SongEditor {
                     ui.label("CCLI-Nr.");
                     ui.add(TextEdit::singleline(&mut self.ccli).desired_width(160.0));
                     ui.end_row();
+                    ui.label("Tonart");
+                    ui.horizontal(|ui| {
+                        ui.add(TextEdit::singleline(&mut self.key).desired_width(60.0));
+                        ui.label("transponieren um");
+                        ui.add(egui::DragValue::new(&mut self.transpose).range(-11..=11).suffix(" Halbtöne"));
+                        ui.weak("Akkorde im Text vor die Silbe schreiben: [G]Text [D/F#]Text");
+                    });
+                    ui.end_row();
                     ui.label("Strophenfolge");
                     ui.horizontal(|ui| {
                         ui.add(
@@ -126,12 +149,12 @@ impl SongEditor {
                     ui.horizontal(|ui| {
                         ui.add(
                             TextEdit::singleline(&mut self.background)
-                                .hint_text("optional, Bilddatei")
+                                .hint_text("optional, Bild oder Video")
                                 .desired_width(ui.available_width() - 40.0),
                         );
                         if ui.button("…").clicked()
                             && let Some(p) = rfd::FileDialog::new()
-                                .add_filter("Bilder", &["jpg", "jpeg", "png", "bmp", "gif", "webp"])
+                                .add_filter("Bilder", BACKGROUND_EXTENSIONS)
                                 .pick_file()
                         {
                             self.background = p.display().to_string();
@@ -336,7 +359,7 @@ impl SongStreamerApp {
                     let item = d.item();
                     match d.edit_index.filter(|i| *i < self.schedule.items.len()) {
                         Some(i) => {
-                            self.schedule.items[i] = item;
+                            *self.schedule.items[i] = item;
                             self.schedule_dirty = true;
                             self.rebuild_slides();
                         }
@@ -424,7 +447,7 @@ impl SongStreamerApp {
         let title = song.title_in(self.settings.main_language);
         self.library.upsert(song);
         for item in &mut self.schedule.items {
-            if let ScheduleItem::Song { path: p, title: t } = item
+            if let ScheduleItem::Song { path: p, title: t } = &mut item.item
                 && *p == path
             {
                 *t = title.clone();
@@ -578,7 +601,7 @@ impl SongStreamerApp {
                     };
                     match d.edit_index.filter(|i| *i < self.schedule.items.len()) {
                         Some(i) => {
-                            self.schedule.items[i] = item;
+                            *self.schedule.items[i] = item;
                             self.schedule_dirty = true;
                             self.rebuild_slides();
                         }
@@ -646,7 +669,7 @@ impl SongStreamerApp {
                     let item = ScheduleItem::Camera { title: device.clone(), device };
                     match d.edit_index.filter(|i| *i < self.schedule.items.len()) {
                         Some(i) => {
-                            self.schedule.items[i] = item;
+                            *self.schedule.items[i] = item;
                             self.schedule_dirty = true;
                             self.rebuild_slides();
                         }
@@ -685,7 +708,7 @@ impl SongStreamerApp {
                         ui.label("Hintergrundfarbe");
                         ui.color_edit_button_srgb(&mut t.background_color);
                         ui.end_row();
-                        ui.label("Hintergrundbild");
+                        ui.label("Hintergrund (Bild/Video)");
                         ui.horizontal(|ui| {
                             let name = t
                                 .background_image
@@ -697,7 +720,7 @@ impl SongStreamerApp {
                                 && let Some(p) = rfd::FileDialog::new()
                                     .add_filter(
                                         "Bilder",
-                                        &["jpg", "jpeg", "png", "bmp", "gif", "webp"],
+                                        BACKGROUND_EXTENSIONS,
                                     )
                                     .set_directory(self.settings.data_dir.join("Backgrounds"))
                                     .pick_file()
@@ -911,6 +934,7 @@ fn help_window(ctx: &egui::Context, open: &mut bool) {
                         ("T", "Text aus (nur Hintergrund) an/aus"),
                         ("L", "Logo an/aus"),
                         ("U", "Uhrzeit/Datum auf dem Beamer ein/aus"),
+                        ("P", "Video oder Musik anhalten / fortsetzen"),
                         ("Esc", "alles normal, Einblendung aus"),
                         (
                             "F11 / Doppelklick",

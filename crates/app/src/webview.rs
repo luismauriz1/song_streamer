@@ -47,6 +47,9 @@ fn slide_json(s: &SlideContent, id: String, files: &mut HashMap<String, PathBuf>
             translation,
         } => {
             v["text"] = json!(primary.join("\n"));
+            if !s.chords.is_empty() {
+                v["chords"] = json!(s.chords);
+            }
             if !translation.is_empty() {
                 v["translation"] = json!(translation.join("\n"));
             }
@@ -55,6 +58,8 @@ fn slide_json(s: &SlideContent, id: String, files: &mut HashMap<String, PathBuf>
             files.insert(id.clone(), path.clone());
             v["image"] = json!(id);
         }
+        SlideKind::Video { .. } => v["text"] = json!(format!("▶ Video: {}", s.label)),
+        SlideKind::Audio { .. } => v["text"] = json!(format!("♫ Musik: {}", s.label)),
         SlideKind::Clock => v["text"] = json!("◷ Uhr"),
         SlideKind::Camera(device) => v["text"] = json!(format!("◉ Kamera: {device}")),
     }
@@ -177,6 +182,7 @@ impl SongStreamerApp {
             "overlay": self.presentation.overlay,
             "clock_overlay": self.presentation.clock_overlay,
             "message": self.stage.message,
+            "note": self.presentation.item.and_then(|i| self.schedule.items.get(i)).map(|e| e.note.clone()),
             "countdown": self.stage.remaining_secs(),
             "control": self.settings.web_allow_control,
             "live": live,

@@ -9,14 +9,16 @@ use std::time::{Duration, Instant, SystemTime};
 
 use songstreamer_core::library::file_name_for_title;
 use songstreamer_core::schedule::ScheduleItem;
-use songstreamer_core::{sng, songselect};
+use songstreamer_core::{import, sng, songselect};
 
 use crate::app::SongStreamerApp;
 
 pub const SONGSELECT_URL: &str = "https://songselect.ccli.com";
 
 /// File types the import accepts.
-pub const IMPORT_EXTENSIONS: &[&str] = &["sng", "txt", "usr"];
+pub const IMPORT_EXTENSIONS: &[&str] = &[
+    "sng", "txt", "usr", "cho", "chordpro", "chopro", "crd", "pro", "xml",
+];
 
 /// How often the Downloads folder is checked.
 const POLL_EVERY: Duration = Duration::from_secs(2);
@@ -132,7 +134,14 @@ impl SongStreamerApp {
             });
         }
 
-        let mut song = songselect::load(file).map_err(|e| format!("{name}: {e}"))?;
+        let mut song = if has_ext(file, import::CHORDPRO_EXTENSIONS) {
+            import::load_chordpro(file)
+        } else if has_ext(file, &["xml"]) {
+            import::load_openlyrics(file)
+        } else {
+            songselect::load(file)
+        }
+        .map_err(|e| format!("{name}: {e}"))?;
         // Same CCLI number already in the library: keep the existing song
         // (it may have been edited or translated).
         if let Some(ccli) = song.ccli()
@@ -218,7 +227,7 @@ impl SongStreamerApp {
     pub fn import_songs_dialog(&mut self) {
         let Some(files) = rfd::FileDialog::new()
             .add_filter(
-                "Lieder (SongBeamer .sng, SongSelect .txt/.usr)",
+                "Lieder (SongBeamer, SongSelect, ChordPro, OpenLyrics)",
                 IMPORT_EXTENSIONS,
             )
             .pick_files()

@@ -186,8 +186,7 @@ mod tests {
                 primary: vec![],
                 translation: vec![],
             },
-            footer: None,
-            background: None,
+            ..Default::default()
         }
     }
 

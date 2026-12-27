@@ -154,7 +154,8 @@ impl Song {
             for slide in &part.slides {
                 for line in &slide.lines {
                     s.push(' ');
-                    s.push_str(&strip_tags(&line[language_prefix(line).0.len()..]).to_lowercase());
+                    let text = strip_tags(&line[language_prefix(line).0.len()..]);
+                    s.push_str(&crate::chords::strip(&text).to_lowercase());
                 }
             }
         }
@@ -177,11 +178,41 @@ impl Song {
     pub fn display_lines(&self, slide: &SongSlide, main_lang: u8) -> DisplayLines {
         split_languages(&slide.lines, self.lang_count(), main_lang)
     }
+
+    /// Half tones the chords of this song are transposed by.
+    pub fn transpose_steps(&self) -> i32 {
+        self.header("Transpose")
+            .and_then(|v| v.trim().parse::<i32>().ok())
+            .unwrap_or(0)
+            .clamp(-11, 11)
+    }
+
+    /// Main-language lines with their (transposed) chords as `[G]text`;
+    /// empty if the slide has no chords.
+    pub fn chord_lines(&self, slide: &SongSlide, main_lang: u8) -> Vec<String> {
+        use crate::chords;
+        if !slide.lines.iter().any(|l| l.contains('[')) {
+            return Vec::new();
+        }
+        let steps = self.transpose_steps();
+        let flats = chords::song_key(self)
+            .map(|k| chords::transpose(&k, steps, false))
+            .is_some_and(|k| chords::key_uses_flats(&k));
+        let lines = split_languages_with(&slide.lines, self.lang_count(), main_lang, |l| {
+            chords::transpose_line(&strip_tags(l), steps, flats)
+        })
+        .primary;
+        if lines.iter().any(|l| !chords::split_line(l).1.is_empty()) {
+            lines
+        } else {
+            Vec::new()
+        }
+    }
 }
 
 /// Language marker of a line: returns (prefix incl. trailing space, language digits).
 /// SongBeamer writes `#1 text`, `#2 text` and `#12` (both languages); `##2 text` is accepted too.
-fn language_prefix(line: &str) -> (&str, &str) {
+pub(crate) fn language_prefix(line: &str) -> (&str, &str) {
     let hashes = if line.starts_with("##") {
         2
     } else if line.starts_with('#') {
@@ -209,6 +240,17 @@ fn language_prefix(line: &str) -> (&str, &str) {
 /// `main_lang` (1-based) selects which language is the main text. Supports language markers
 /// (`#1`/`#2`/`#12`) and, for files without markers, the older alternating-line layout.
 pub fn split_languages(lines: &[String], lang_count: usize, main_lang: u8) -> DisplayLines {
+    split_languages_with(lines, lang_count, main_lang, |l| {
+        crate::chords::strip(&strip_tags(l))
+    })
+}
+
+fn split_languages_with(
+    lines: &[String],
+    lang_count: usize,
+    main_lang: u8,
+    clean: impl Fn(&str) -> String,
+) -> DisplayLines {
     let mut out = DisplayLines::default();
     let main = char::from(b'0' + main_lang.clamp(1, 9));
     let has_markers = lines.iter().any(|l| !language_prefix(l).0.is_empty());
@@ -216,7 +258,7 @@ pub fn split_languages(lines: &[String], lang_count: usize, main_lang: u8) -> Di
         for line in lines {
             let (prefix, langs) = language_prefix(line);
             let langs = if langs.is_empty() { "1" } else { langs };
-            let text = strip_tags(&line[prefix.len()..]);
+            let text = clean(&line[prefix.len()..]);
             if langs.contains(main) {
                 out.primary.push(text.clone());
             }
@@ -228,13 +270,13 @@ pub fn split_languages(lines: &[String], lang_count: usize, main_lang: u8) -> Di
         let main_idx = (main_lang.max(1) as usize - 1) % lang_count;
         for (i, line) in lines.iter().enumerate() {
             if i % lang_count == main_idx {
-                out.primary.push(strip_tags(line));
+                out.primary.push(clean(line));
             } else {
-                out.translation.push(strip_tags(line));
+                out.translation.push(clean(line));
             }
         }
     } else {
-        out.primary = lines.iter().map(|l| strip_tags(l)).collect();
+        out.primary = lines.iter().map(|l| clean(l)).collect();
     }
     // Lines shared by both languages (e.g. empty `#12` spacer) should not leave stray gaps.
     trim_empty(&mut out.primary);

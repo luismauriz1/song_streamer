@@ -62,6 +62,8 @@ impl SongStreamerApp {
                 p.mode = DisplayMode::Normal;
                 p.overlay = None;
             }
+            Command::PlayPause => self.media.toggle_live(),
+            Command::MusicStop => self.media.stop_music(),
             Command::Clock => {
                 p.clock_overlay = !p.clock_overlay;
             }
@@ -84,7 +86,9 @@ impl SongStreamerApp {
             self.slideshow_clock = (pos, now);
         }
         let (Some(item), slide) = pos else { return };
-        let Some(ScheduleItem::Slideshow { seconds, .. }) = self.schedule.items.get(item) else {
+        let Some(ScheduleItem::Slideshow { seconds, .. }) =
+            self.schedule.items.get(item).map(|e| &e.item)
+        else {
             return;
         };
         if *seconds == 0 || self.presentation.mode != DisplayMode::Normal {
@@ -147,7 +151,8 @@ impl SongStreamerApp {
         let Some(item) = self.presentation.item else {
             return;
         };
-        let Some(ScheduleItem::Song { path, .. }) = self.schedule.items.get(item) else {
+        let Some(ScheduleItem::Song { path, .. }) = self.schedule.items.get(item).map(|e| &e.item)
+        else {
             return;
         };
         if self.last_logged.as_ref() == Some(path) {

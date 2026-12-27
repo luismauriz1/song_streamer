@@ -303,6 +303,8 @@ pub fn parse_command(body: &str) -> Option<WebCommand> {
         "logo" => WebCommand::Remote(Command::Logo),
         "normal" => WebCommand::Remote(Command::Normal),
         "clock" => WebCommand::Remote(Command::Clock),
+        "playpause" => WebCommand::Remote(Command::PlayPause),
+        "musicstop" => WebCommand::Remote(Command::MusicStop),
         "goto" => WebCommand::GoTo {
             item: num("item")?,
             slide: num("slide")?,

@@ -30,6 +30,10 @@
   .now h3 { color:var(--live); }
   .now .txt { font-size:clamp(20px,4.6vw,38px); font-weight:500; white-space:pre-wrap; }
   .next .txt { font-size:clamp(16px,3.2vw,24px); color:#cfcfcf; white-space:pre-wrap; }
+  .chord { display:inline-block; position:relative; width:0; }
+  .chord i { position:absolute; bottom:.95em; left:0; font-style:normal; font-weight:700; font-size:.72em; color:#ffc846; white-space:nowrap; }
+  .withchords { line-height:2.15; }
+  .note { margin:10px 14px 0; padding:10px 12px; border-radius:10px; background:#1b2a38; color:#aad2ff; display:none; white-space:pre-wrap; }
   .tr { color:var(--dim); font-size:.8em; }
   .card img { max-width:100%; max-height:42vh; border-radius:8px; display:block; }
   .controls { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; padding:0 14px; }
@@ -57,7 +61,7 @@
   .login input { width:100%; font:inherit; padding:14px; border-radius:12px; border:1px solid #333; background:#111; color:var(--text); margin:14px 0; }
   .login button { width:100%; background:var(--accent); border-color:var(--accent); }
   .err { color:#ff8a8a; min-height:1.4em; }
-  .viewonly .controls, .viewonly .modes, .viewonly .upload { display:none; }
+  .viewonly .controls, .viewonly .modes:not(#chordRow), .viewonly .upload { display:none; }
   .viewonly .slide, .viewonly .item > .head { cursor:default; }
   .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#222; border:1px solid #444; padding:10px 16px; border-radius:10px; display:none; }
 </style>
@@ -80,10 +84,12 @@
   </div>
   <div class="banner" id="banner"></div>
   <div class="message" id="message"></div>
+  <div class="note" id="note"></div>
   <div class="grid">
     <div class="card now"><h3>Jetzt · <span class="lbl" id="nowLbl"></span></h3><div id="now"></div></div>
     <div class="card next"><h3>Nächste · <span class="lbl" id="nextLbl"></span></h3><div id="next"></div></div>
   </div>
+  <div class="modes" id="chordRow" style="display:none"><button id="chordBtn">Akkorde</button></div>
   <div class="controls">
     <button class="big" data-cmd="prev">◀ Zurück</button>
     <button class="big" data-cmd="next">Weiter ▶</button>
@@ -105,6 +111,7 @@
 
 <script>
 const $ = id => document.getElementById(id);
+let chordsOn = localStorage.getItem("chords") !== "0";
 let state = null, openItems = new Set(), lastItemsKey = "";
 
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", 2500); }
@@ -113,6 +120,10 @@ function esc(s) { return String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&l
 function slideHtml(s, big) {
   if (!s) return '<div class="txt tr">Ende</div>';
   if (s.image) return `<img src="/api/file/${s.image}" alt="">`;
+  if (s.chords && chordsOn) {
+    const lines = s.chords.map(l => l.split(/(\[[^\]]*\])/).map(p => /^\[[A-H][^\]]*\]$/.test(p) ? `<span class="chord"><i>${esc(p.slice(1, -1))}</i></span>` : esc(p)).join(""));
+    return `<div class="txt withchords">${lines.join("\n")}</div>`;
+  }
   let h = `<div class="txt">${esc(s.text || "")}`;
   if (s.translation) h += `\n<span class="tr">${esc(s.translation)}</span>`;
   return h + "</div>";
@@ -142,6 +153,11 @@ function render(s) {
   const msg = $("message");
   msg.style.display = s.message ? "block" : "none";
   msg.textContent = s.message || "";
+  const note = $("note");
+  note.style.display = s.note ? "block" : "none";
+  note.textContent = s.note || "";
+  $("chordRow").style.display = (s.current && s.current.chords) || (s.next && s.next.chords) ? "grid" : "none";
+  $("chordBtn").classList.toggle("on", chordsOn);
   $("nowLbl").textContent = s.current ? s.current.label : "";
   $("nextLbl").textContent = s.next ? s.next.label : "";
   $("now").innerHTML = s.current ? slideHtml(s.current, true) : '<div class="txt tr">Nichts live</div>';
@@ -207,6 +223,7 @@ document.addEventListener("click", e => {
     lastItemsKey = ""; renderItems(state);
   }
 });
+$("chordBtn").onclick = () => { chordsOn = !chordsOn; localStorage.setItem("chords", chordsOn ? "1" : "0"); if (state) render(state); };
 $("loginBtn").onclick = login;
 $("pw").addEventListener("keydown", e => { if (e.key === "Enter") login(); });
 $("file").addEventListener("change", async e => {

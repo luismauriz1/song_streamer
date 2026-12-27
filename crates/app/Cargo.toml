@@ -17,8 +17,9 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 directories = "6"
 libloading = "0.8"
 rosc = "0.11"
-midir = "0.10"
+midir = "0.11"
 display-info = "0.5"
 tiny_http = "0.12"
 qrcode = { version = "0.14", default-features = false }
 serde_json = "1"
+rodio = { version = "0.23", default-features = false, features = ["playback", "mp3", "mp4", "flac", "vorbis", "wav"] }

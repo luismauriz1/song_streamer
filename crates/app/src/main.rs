@@ -10,6 +10,7 @@ mod devshot;
 mod docs;
 mod extras;
 mod fonts;
+mod media;
 mod monitors;
 mod ndi;
 mod offscreen;

@@ -8,10 +8,12 @@ use egui::{
     vec2,
 };
 use songstreamer_core::presentation::DisplayMode;
+use songstreamer_core::schedule::is_video_path;
 use songstreamer_core::settings::{Corner, HAlign, OutputContent, Theme, VAlign};
 use songstreamer_core::slides::{SlideContent, SlideKind};
 use std::collections::HashMap;
 
+use crate::media::Media;
 use crate::textures::TextureCache;
 
 /// Everything that is visible on the output (except the overlay, which is not cross-faded).
@@ -63,6 +65,7 @@ pub struct Renderer<'a> {
     pub ctx: &'a Context,
     pub theme: &'a Theme,
     pub textures: &'a mut TextureCache,
+    pub media: &'a mut Media,
     pub clock: &'a ClockText,
     /// Latest frame per camera device.
     pub cameras: &'a HashMap<String, egui::TextureHandle>,
@@ -91,7 +94,7 @@ impl Renderer<'_> {
         // Image slides replace the background entirely.
         if scene.mode == DisplayMode::Normal
             && let Some(SlideContent {
-                kind: SlideKind::Image(path),
+                kind: SlideKind::Image(path) | SlideKind::Video { path, .. },
                 ..
             }) = &scene.slide
         {
@@ -311,11 +314,24 @@ impl Renderer<'_> {
 
     /// Draw an image either covering the rect (cropped) or contained in it (letterboxed).
     fn paint_image(&mut self, painter: &Painter, rect: Rect, path: &std::path::Path, cover: bool) {
-        let Some(tex) = self.textures.get(self.ctx, path) else {
+        let video = is_video_path(path);
+        let tex = if video {
+            self.media.picture(self.ctx, path)
+        } else {
+            self.textures.get(self.ctx, path)
+        };
+        let Some(tex) = tex else {
+            if video && !self.media.poster_failed(path) {
+                return; // preview picture is on its way
+            }
             painter.text(
                 rect.center(),
                 Align2::CENTER_CENTER,
-                "Bild nicht gefunden",
+                if video {
+                    "Video nicht lesbar"
+                } else {
+                    "Bild nicht gefunden"
+                },
                 FontId::proportional((rect.height() / 20.0).max(8.0)),
                 Color32::LIGHT_RED,
             );

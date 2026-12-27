@@ -30,6 +30,10 @@ pub enum Command {
     Logo,
     Normal,
     Clock,
+    /// Pause or resume the live video (or the music).
+    PlayPause,
+    /// Fade the music out.
+    MusicStop,
     Chorus,
 }
 
@@ -52,6 +56,8 @@ pub fn osc_command(address: &str, arg: Option<f32>) -> Option<Command> {
         "/logo" => Command::Logo,
         "/normal" | "/clear" => Command::Normal,
         "/clock" => Command::Clock,
+        "/playpause" => Command::PlayPause,
+        "/musicstop" => Command::MusicStop,
         "/chorus" | "/refrain" => Command::Chorus,
         _ => return None,
     };
@@ -72,6 +78,8 @@ pub fn midi_command(msg: &[u8]) -> Option<Command> {
             67 => Command::Logo,
             69 => Command::Normal,
             71 => Command::Clock,
+            74 => Command::PlayPause,
+            76 => Command::MusicStop,
             72 => Command::Chorus,
             _ => return None,
         }),

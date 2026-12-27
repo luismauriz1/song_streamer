@@ -8,7 +8,7 @@ use egui::{Key, ViewportBuilder, ViewportCommand, ViewportId};
 use songstreamer_core::bible::scan_bibles;
 use songstreamer_core::library::Library;
 use songstreamer_core::presentation::{DisplayMode, PartKey, Presentation};
-use songstreamer_core::schedule::{Schedule, ScheduleItem};
+use songstreamer_core::schedule::{Schedule, ScheduleItem, is_video_path};
 use songstreamer_core::settings::{OutputContent, Settings};
 use songstreamer_core::slides::{self, BibleCache, SlideContent, SlideKind, Sources};
 
@@ -40,6 +40,9 @@ pub struct SongStreamerApp {
     ctx: egui::Context,
     pub docs: DocumentWorker,
     pub cameras: CameraManager,
+    pub media: crate::media::Media,
+    /// Live position whose music has been started.
+    pub music_started: Option<(usize, usize)>,
     pub camera_dialog: Option<CameraDialog>,
     pub clock: ClockText,
     /// Item shown in the slide grid.
@@ -106,6 +109,8 @@ impl SongStreamerApp {
             ctx: cc.egui_ctx.clone(),
             docs: DocumentWorker::new(cache_root),
             cameras: CameraManager::default(),
+            media: Default::default(),
+            music_started: None,
             camera_dialog: None,
             clock: ClockText::now(settings.theme.clock_seconds),
             library: Library::scan(&settings.songs_dir()),
@@ -169,9 +174,12 @@ impl SongStreamerApp {
     /// Demo schedule for the screenshot developer mode.
     fn build_demo(&mut self) {
         self.new_schedule();
-        self.schedule.items.push(ScheduleItem::Header {
-            title: "Ankommen".into(),
-        });
+        self.schedule.items.push(
+            ScheduleItem::Header {
+                title: "Ankommen".into(),
+            }
+            .into(),
+        );
         let songs: Vec<_> = self
             .library
             .entries
@@ -184,22 +192,33 @@ impl SongStreamerApp {
             })
             .collect();
         for (path, title) in songs {
-            self.schedule.items.push(ScheduleItem::Song { path, title });
+            self.schedule
+                .items
+                .push(ScheduleItem::Song { path, title }.into());
         }
         if let Some(bible) = self.settings.bible.clone() {
-            self.schedule.items.push(ScheduleItem::Bible {
-                reference: "Psalm 23".into(),
-                bible,
-                parallel: std::env::var_os("SONGSTREAMER_DEMO_PARALLEL").map(PathBuf::from),
-            });
+            self.schedule.items.push(
+                ScheduleItem::Bible {
+                    reference: "Psalm 23".into(),
+                    bible,
+                    parallel: std::env::var_os("SONGSTREAMER_DEMO_PARALLEL").map(PathBuf::from),
+                }
+                .into(),
+            );
         }
-        self.schedule.items.push(ScheduleItem::Text {
-            title: "Abkündigungen".into(),
-            body: "Herzlich willkommen!\n\nNächsten Sonntag: Gemeindefest".into(),
-        });
-        self.schedule.items.push(ScheduleItem::Clock {
-            title: "Uhr".into(),
-        });
+        self.schedule.items.push(
+            ScheduleItem::Text {
+                title: "Abkündigungen".into(),
+                body: "Herzlich willkommen!\n\nNächsten Sonntag: Gemeindefest".into(),
+            }
+            .into(),
+        );
+        self.schedule.items.push(
+            ScheduleItem::Clock {
+                title: "Uhr".into(),
+            }
+            .into(),
+        );
         if let Some(doc) = std::env::var_os("SONGSTREAMER_DEMO_DOC") {
             let path = PathBuf::from(doc);
             let title = path
@@ -208,7 +227,17 @@ impl SongStreamerApp {
                 .unwrap_or_default();
             self.schedule
                 .items
-                .push(ScheduleItem::Document { path, title });
+                .push(ScheduleItem::Document { path, title }.into());
+        }
+        // SONGSTREAMER_DEMO_PLAN=file.ssplan: show this schedule instead.
+        if let Some(plan) = std::env::var_os("SONGSTREAMER_DEMO_PLAN") {
+            match Schedule::load(Path::new(&plan)) {
+                Ok(p) => self.schedule = p,
+                Err(e) => eprintln!("SONGSTREAMER_DEMO_PLAN: {e}"),
+            }
+        }
+        if let Some(bg) = std::env::var_os("SONGSTREAMER_DEMO_BACKGROUND") {
+            self.settings.theme.background_image = Some(PathBuf::from(bg));
         }
         self.presentation.clock_overlay = std::env::var_os("SONGSTREAMER_DEMO_CLOCK").is_some();
         self.rebuild_slides();
@@ -313,7 +342,7 @@ impl SongStreamerApp {
                 Ok(s) => Ok(s),
                 Err(songstreamer_core::CoreError::Pending(msg)) => {
                     // Documents are prepared in the background; show their error once known.
-                    let path = match item {
+                    let path = match &item.item {
                         ScheduleItem::Document { path, .. } => Some(path.clone()),
                         _ => None,
                     };
@@ -392,7 +421,7 @@ impl SongStreamerApp {
 
     pub fn add_item(&mut self, item: ScheduleItem) {
         let pos = self.selected.map_or(self.schedule.items.len(), |s| s + 1);
-        self.schedule.items.insert(pos, item);
+        self.schedule.items.insert(pos, item.into());
         if let Some(live) = self.presentation.item
             && live >= pos
         {
@@ -624,6 +653,9 @@ impl SongStreamerApp {
         if ctx.input(|i| !i.modifiers.command && i.key_pressed(Key::U)) {
             p.clock_overlay = !p.clock_overlay;
         }
+        if ctx.input(|i| !i.modifiers.command && i.key_pressed(Key::P)) {
+            self.media.toggle_live();
+        }
         if esc {
             p.mode = DisplayMode::Normal;
             p.overlay = None;
@@ -694,6 +726,7 @@ impl SongStreamerApp {
             ctx,
             theme: &self.settings.theme,
             textures: &mut self.textures,
+            media: &mut self.media,
             clock: &self.clock,
             cameras: &self.cameras.textures,
             content,
@@ -732,6 +765,7 @@ impl SongStreamerApp {
             ctx,
             theme: &self.settings.theme,
             textures: &mut self.textures,
+            media: &mut self.media,
             clock: &self.clock,
             cameras: &self.cameras.textures,
             content: OutputContent::Full,
@@ -753,6 +787,61 @@ impl SongStreamerApp {
     }
 
     /// Run exactly the cameras that are live, next, or shown in the slide grid.
+    /// Play what is live: videos, music items and moving backgrounds.
+    fn update_media(&mut self, ctx: &egui::Context) {
+        let pos = self.presentation.item.map(|i| (i, self.presentation.slide));
+        let live = self.live_slide().cloned();
+        let video = match (&live, pos) {
+            (
+                Some(SlideContent {
+                    kind:
+                        SlideKind::Video {
+                            path,
+                            looped,
+                            muted,
+                        },
+                    ..
+                }),
+                Some(key),
+            ) => Some(crate::media::LiveVideo {
+                key,
+                path: path.clone(),
+                looped: *looped,
+                muted: *muted,
+            }),
+            _ => None,
+        };
+        if pos != self.music_started {
+            self.music_started = pos;
+            if let Some(SlideContent {
+                kind: SlideKind::Audio { path, looped },
+                label,
+                ..
+            }) = &live
+            {
+                self.media.play_music(path, label, *looped);
+            }
+        }
+        let mut backgrounds = HashSet::new();
+        if video.is_none() {
+            let bg = live
+                .as_ref()
+                .and_then(|s| s.background.clone())
+                .or_else(|| self.settings.theme.background_image.clone());
+            backgrounds.extend(bg.filter(|p| is_video_path(p)));
+        }
+        let fading = self.previous_scene.is_some();
+        let ended = self.media.update(ctx, video, &backgrounds, fading);
+        if ended
+            && let Some((item, _)) = pos
+            && let Some(ScheduleItem::Video {
+                auto_next: true, ..
+            }) = self.schedule.items.get(item).map(|e| &e.item)
+        {
+            self.apply_remote(crate::remote::Command::Next);
+        }
+    }
+
     fn update_cameras(&mut self, ctx: &egui::Context) {
         let mut wanted = HashSet::new();
         if let Some(d) = self.camera_dialog.as_ref().and_then(|d| d.device.clone()) {
@@ -803,6 +892,12 @@ impl SongStreamerApp {
             message: self.stage.message.as_deref(),
             countdown: self.stage.remaining_secs(),
             clock: chrono::Local::now().format("%H:%M").to_string(),
+            layout: &self.settings.stage,
+            note: self
+                .presentation
+                .item
+                .and_then(|i| self.schedule.items.get(i))
+                .map_or("", |e| e.note.as_str()),
         }
     }
 
@@ -863,6 +958,7 @@ impl eframe::App for SongStreamerApp {
             self.rebuild_slides();
         }
         self.update_cameras(&ctx);
+        self.update_media(&ctx);
         self.sync_outputs();
         self.ndi_render(&ctx);
         self.update_remote(&ctx);

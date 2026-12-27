@@ -3,12 +3,15 @@
 //! Contains no GUI code so everything here can be unit-tested.
 
 pub mod bible;
+pub mod chords;
 pub mod clock;
 pub mod documents;
+pub mod import;
 pub mod library;
 pub mod presentation;
 pub mod schedule;
 pub mod settings;
+pub mod sheets;
 pub mod slides;
 pub mod sng;
 pub mod song;

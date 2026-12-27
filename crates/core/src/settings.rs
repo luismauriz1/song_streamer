@@ -87,6 +87,35 @@ impl Default for Theme {
     }
 }
 
+/// What the stage monitor shows besides the current slide.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StageLayout {
+    pub chords: bool,
+    pub next: bool,
+    pub notes: bool,
+    pub clock: bool,
+    pub countdown: bool,
+    /// Largest text size in percent of the standard size.
+    pub text_percent: u16,
+    /// Width of the current slide in percent (the rest is for the next one).
+    pub split_percent: u8,
+}
+
+impl Default for StageLayout {
+    fn default() -> Self {
+        StageLayout {
+            chords: true,
+            next: true,
+            notes: true,
+            clock: true,
+            countdown: true,
+            text_percent: 100,
+            split_percent: 64,
+        }
+    }
+}
+
 /// Where an output goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum OutputKind {
@@ -190,6 +219,7 @@ pub struct Settings {
     pub output_rect: Option<[f32; 4]>,
     /// Remembered stage monitor window position/size (logical pixels).
     pub stage_rect: Option<[f32; 4]>,
+    pub stage: StageLayout,
     /// All outputs (projector windows and NDI sources).
     pub outputs: Vec<OutputConfig>,
     /// Text file that always contains the live slide text (for OBS "Text from file").
@@ -228,6 +258,7 @@ impl Default for Settings {
             last_schedule: None,
             output_rect: None,
             stage_rect: None,
+            stage: StageLayout::default(),
             outputs: Vec::new(),
             text_file: None,
             osc_enabled: false,

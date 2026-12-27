@@ -3,7 +3,9 @@
 
 use egui::{Align, Color32, Layout, Panel, RichText, ScrollArea, Sense, Vec2, vec2};
 use songstreamer_core::presentation::DisplayMode;
-use songstreamer_core::schedule::{ScheduleItem, is_image_path};
+use songstreamer_core::schedule::{
+    AUDIO_EXTENSIONS, ScheduleItem, VIDEO_EXTENSIONS, is_image_path,
+};
 use songstreamer_core::settings::OutputKind;
 
 use crate::app::SongStreamerApp;
@@ -33,7 +35,7 @@ impl SongStreamerApp {
                         self.editor = Some(SongEditor::new_song());
                     }
                     if ui
-                        .button("Lieder importieren (SongBeamer, SongSelect)…")
+                        .button("Lieder importieren (SongBeamer, SongSelect, ChordPro, OpenLyrics)…")
                         .clicked()
                     {
                         self.import_songs_dialog();
@@ -247,6 +249,18 @@ impl SongStreamerApp {
             self.open_schedule(&p);
         }
         ui.separator();
+        ui.menu_button("Als PDF speichern", |ui| {
+            if ui.button("Ablaufplan mit Notizen…").clicked() {
+                self.export_schedule_pdf();
+            }
+            if ui.button("Liedblätter mit Akkorden…").clicked() {
+                self.export_songs_pdf(true);
+            }
+            if ui.button("Liedblätter nur Text…").clicked() {
+                self.export_songs_pdf(false);
+            }
+        });
+        ui.separator();
         if ui.button("Beenden").clicked() {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
@@ -322,6 +336,24 @@ impl SongStreamerApp {
                 let title = format!("Diashow ({} Bilder)", paths.len());
                 self.add_item(ScheduleItem::Slideshow { paths, title, seconds: 0 });
             }
+            if ui
+                .small_button("+ Video")
+                .on_hover_text("Videodatei; läuft, sobald sie live ist")
+                .clicked()
+                && let Some(path) = pick_file("Videos", VIDEO_EXTENSIONS)
+            {
+                let title = file_title(&path);
+                self.add_item(ScheduleItem::Video { path, title, looped: false, muted: false, auto_next: false });
+            }
+            if ui
+                .small_button("+ Musik")
+                .on_hover_text("Musikdatei; startet, sobald sie live ist, und läuft beim Weiterschalten im Hintergrund weiter")
+                .clicked()
+                && let Some(path) = pick_file("Musik", AUDIO_EXTENSIONS)
+            {
+                let title = file_title(&path);
+                self.add_item(ScheduleItem::Audio { path, title, looped: false });
+            }
             if ui.small_button("+ Überschrift").clicked() {
                 self.text_dialog = Some(TextDialog::new(true));
             }
@@ -361,7 +393,7 @@ impl SongStreamerApp {
                     let is_sel = self.selected == Some(i);
                     let error = self.slides.get(i).and_then(|r| r.as_ref().err());
                     let mut text = RichText::new(format!("{}  {}", item.icon(), item.title()));
-                    if matches!(item, ScheduleItem::Header { .. }) {
+                    if matches!(item.item, ScheduleItem::Header { .. }) {
                         text = text.strong().color(Color32::from_rgb(150, 190, 255));
                     }
                     match error {
@@ -457,7 +489,7 @@ impl SongStreamerApp {
 
     pub fn edit_item(&mut self, i: usize) {
         self.selected = Some(i);
-        match self.schedule.items.get(i).cloned() {
+        match self.schedule.items.get(i).map(|e| e.item.clone()) {
             Some(ScheduleItem::Song { path, .. }) => {
                 let song = self
                     .library
@@ -496,7 +528,7 @@ impl SongStreamerApp {
             Some(ScheduleItem::Document { .. }) => {
                 if let Some(path) = self.pick_document_path() {
                     let title = file_title(&path);
-                    self.schedule.items[i] = ScheduleItem::Document { path, title };
+                    *self.schedule.items[i] = ScheduleItem::Document { path, title };
                     self.schedule_dirty = true;
                     self.rebuild_slides();
                 }
@@ -509,10 +541,41 @@ impl SongStreamerApp {
             }
             Some(ScheduleItem::Slideshow { title, seconds, .. }) => {
                 if let Some(paths) = self.pick_image_paths() {
-                    self.schedule.items[i] = ScheduleItem::Slideshow {
+                    *self.schedule.items[i] = ScheduleItem::Slideshow {
                         paths,
                         title,
                         seconds,
+                    };
+                    self.schedule_dirty = true;
+                    self.rebuild_slides();
+                }
+            }
+            Some(ScheduleItem::Video {
+                looped,
+                muted,
+                auto_next,
+                ..
+            }) => {
+                if let Some(path) = pick_file("Videos", VIDEO_EXTENSIONS) {
+                    let title = file_title(&path);
+                    *self.schedule.items[i] = ScheduleItem::Video {
+                        path,
+                        title,
+                        looped,
+                        muted,
+                        auto_next,
+                    };
+                    self.schedule_dirty = true;
+                    self.rebuild_slides();
+                }
+            }
+            Some(ScheduleItem::Audio { looped, .. }) => {
+                if let Some(path) = pick_file("Musik", AUDIO_EXTENSIONS) {
+                    let title = file_title(&path);
+                    *self.schedule.items[i] = ScheduleItem::Audio {
+                        path,
+                        title,
+                        looped,
                     };
                     self.schedule_dirty = true;
                     self.rebuild_slides();
@@ -527,7 +590,7 @@ impl SongStreamerApp {
                         .file_name()
                         .map(|n| n.to_string_lossy().into_owned())
                         .unwrap_or_default();
-                    self.schedule.items[i] = ScheduleItem::Image { path, title };
+                    *self.schedule.items[i] = ScheduleItem::Image { path, title };
                     self.schedule_dirty = true;
                     self.rebuild_slides();
                 }
@@ -688,7 +751,7 @@ impl SongStreamerApp {
                 });
                 return;
             };
-            let item = self.schedule.items[sel].clone();
+            let item = self.schedule.items[sel].item.clone();
             ui.horizontal(|ui| {
                 ui.heading(format!("{}  {}", item.icon(), item.title()));
                 if !matches!(item, ScheduleItem::Header { .. }) && ui.button("Bearbeiten").clicked()
@@ -703,13 +766,15 @@ impl SongStreamerApp {
                         .on_hover_text("0 = von Hand weiterschalten; sonst läuft die Diashow in Schleife")
                         .changed()
                         && let Some(ScheduleItem::Slideshow { seconds, .. }) =
-                            self.schedule.items.get_mut(sel)
+                            self.schedule.items.get_mut(sel).map(|e| &mut e.item)
                     {
                         *seconds = s;
                         self.schedule_dirty = true;
                     }
                 }
             });
+            self.media_item_options(ui, sel);
+            self.transpose_controls(ui, sel);
             ui.separator();
 
             let slides = match self.slides.get(sel) {
@@ -786,6 +851,245 @@ impl SongStreamerApp {
         });
     }
 
+    // ------------------------------------------------------------ media
+
+    /// Options of video and music items, shown above their slide.
+    fn media_item_options(&mut self, ui: &mut egui::Ui, sel: usize) {
+        let mut changed = false;
+        match self.schedule.items.get_mut(sel).map(|e| &mut e.item) {
+            Some(ScheduleItem::Video {
+                looped,
+                muted,
+                auto_next,
+                ..
+            }) => {
+                ui.horizontal(|ui| {
+                    changed |= ui.checkbox(looped, "Schleife").changed();
+                    changed |= ui.checkbox(muted, "ohne Ton").changed();
+                    changed |= ui
+                        .add_enabled(!*looped, egui::Checkbox::new(auto_next, "danach weiter"))
+                        .on_hover_text("Am Ende automatisch zur nächsten Folie")
+                        .changed();
+                });
+                if !self.media.has_ffmpeg() {
+                    ui.colored_label(Color32::from_rgb(230, 160, 40), crate::media::FFMPEG_HINT);
+                }
+            }
+            Some(ScheduleItem::Audio { looped, .. }) => {
+                changed |= ui.checkbox(looped, "Schleife").changed();
+            }
+            _ => {}
+        }
+        if changed {
+            self.schedule_dirty = true;
+            self.rebuild_slides();
+        }
+    }
+
+    /// Player for the live video and the running music.
+    fn media_controls(&mut self, ui: &mut egui::Ui) {
+        use crate::media::format_time;
+        let ctx = ui.ctx().clone();
+        if let Some(e) = self
+            .media
+            .error
+            .clone()
+            .or(self.media.sound_error().map(str::to_string))
+        {
+            ui.colored_label(Color32::from_rgb(230, 120, 80), e);
+        }
+        let video = self
+            .media
+            .live()
+            .map(|p| (p.position(), p.info.duration, p.is_paused(), p.ended()));
+        let music = self.media.music.as_ref().map(|m| {
+            (
+                m.title.clone(),
+                m.position().as_secs_f64(),
+                m.duration.map(|d| d.as_secs_f64()),
+                m.is_paused(),
+            )
+        });
+        if video.is_none() && music.is_none() {
+            return;
+        }
+        ui.add_space(6.0);
+        let slider = |ui: &mut egui::Ui, pos: f64, dur: Option<f64>| -> Option<f64> {
+            let Some(d) = dur else {
+                ui.monospace(format_time(pos));
+                return None;
+            };
+            let mut p = pos.min(d);
+            ui.spacing_mut().slider_width = (ui.available_width() - 100.0).max(60.0);
+            let r = ui.add(egui::Slider::new(&mut p, 0.0..=d).show_value(false));
+            ui.monospace(format!("{} / {}", format_time(p), format_time(d)));
+            // Jump when the handle is released or the bar was clicked.
+            (r.drag_stopped() || r.clicked()).then_some(p)
+        };
+        if let Some((pos, dur, paused, ended)) = video {
+            ui.horizontal(|ui| {
+                ui.label("▶ Video");
+                let icon = if paused { "Fortsetzen" } else { "Pause" };
+                if ui
+                    .add_enabled(!ended, egui::Button::new(icon))
+                    .on_hover_text("P")
+                    .clicked()
+                {
+                    self.media.toggle_live();
+                }
+                if ui.button("Von vorn").clicked() {
+                    self.media.seek_live(&ctx, 0.0);
+                }
+            });
+            ui.horizontal(|ui| {
+                if let Some(t) = slider(ui, pos, dur) {
+                    self.media.seek_live(&ctx, t);
+                }
+            });
+        }
+        if let Some((title, pos, dur, paused)) = music {
+            ui.horizontal(|ui| {
+                ui.label(format!("♫ {title}"));
+                if ui
+                    .button(if paused { "Fortsetzen" } else { "Pause" })
+                    .clicked()
+                    && let Some(m) = &self.media.music
+                {
+                    m.toggle();
+                }
+                if ui
+                    .button("Ausblenden")
+                    .on_hover_text("Musik langsam leiser und aus")
+                    .clicked()
+                {
+                    self.media.stop_music();
+                }
+            });
+            ui.horizontal(|ui| {
+                if let Some(t) = slider(ui, pos, dur)
+                    && let Some(m) = &self.media.music
+                {
+                    m.seek(t);
+                }
+            });
+        }
+        ui.horizontal(|ui| {
+            ui.label("Lautstärke");
+            let mut v = self.media.volume * 100.0;
+            if ui
+                .add(
+                    egui::Slider::new(&mut v, 0.0..=100.0)
+                        .suffix(" %")
+                        .fixed_decimals(0),
+                )
+                .changed()
+            {
+                self.media.volume = v / 100.0;
+            }
+        });
+    }
+
+    // ------------------------------------------------------------ chords
+
+    /// Key and transposition of the selected song (only for songs with chords).
+    fn transpose_controls(&mut self, ui: &mut egui::Ui, sel: usize) {
+        use songstreamer_core::chords;
+        let Some(ScheduleItem::Song { path, .. }) = self.schedule.items.get(sel).map(|e| &e.item)
+        else {
+            return;
+        };
+        let Some(song) = self
+            .library
+            .get_by_path(path)
+            .filter(|s| chords::has_chords(s))
+        else {
+            return;
+        };
+        let steps = song.transpose_steps();
+        let mut new = steps;
+        let key = chords::song_key(song).unwrap_or_default();
+        ui.horizontal(|ui| {
+            ui.label("Tonart");
+            if ui.button("−").on_hover_text("Halbton tiefer").clicked() {
+                new -= 1;
+            }
+            let flats = chords::key_uses_flats(&chords::transpose(&key, steps, false));
+            ui.strong(chords::transpose(&key, steps, flats));
+            if ui.button("+").on_hover_text("Halbton höher").clicked() {
+                new += 1;
+            }
+            if steps != 0 {
+                ui.weak(format!("({steps:+} Halbtöne, Original {key})"));
+                if ui.button("Original").clicked() {
+                    new = 0;
+                }
+            }
+        });
+        if new != steps {
+            let mut song = song.clone();
+            // 12 half tones are the same key again.
+            let new = if new.abs() > 11 { 0 } else { new };
+            if new == 0 {
+                song.remove_header("Transpose");
+            } else {
+                song.set_header("Transpose", &new.to_string());
+            }
+            if let Some(p) = song.path.clone()
+                && let Err(e) = songstreamer_core::sng::save(&song, &p)
+            {
+                self.status = format!("Tonart nicht gespeichert: {e}");
+            }
+            self.library.upsert(song);
+            self.rebuild_slides();
+        }
+    }
+
+    fn export_songs_pdf(&mut self, with_chords: bool) {
+        let mut seen = Vec::new();
+        let songs: Vec<_> = self
+            .schedule
+            .items
+            .iter()
+            .filter_map(|e| match &e.item {
+                ScheduleItem::Song { path, .. } if !seen.contains(path) => {
+                    seen.push(path.clone());
+                    self.library.get_by_path(path)
+                }
+                _ => None,
+            })
+            .collect();
+        if songs.is_empty() {
+            self.status = "Im Ablauf ist noch kein Lied.".into();
+            return;
+        }
+        let pdf =
+            songstreamer_core::sheets::songs_pdf(&songs, self.settings.main_language, with_chords);
+        self.save_pdf("Liedblätter.pdf", &pdf);
+    }
+
+    fn export_schedule_pdf(&mut self) {
+        let title = self
+            .schedule_path
+            .as_ref()
+            .map_or("Ablaufplan".into(), |p| file_title(p));
+        let pdf = songstreamer_core::sheets::schedule_pdf(&title, &self.schedule.items);
+        self.save_pdf(&format!("{title}.pdf"), &pdf);
+    }
+
+    fn save_pdf(&mut self, name: &str, data: &[u8]) {
+        if let Some(path) = rfd::FileDialog::new()
+            .add_filter("PDF", &["pdf"])
+            .set_directory(self.settings.plans_dir())
+            .set_file_name(name)
+            .save_file()
+        {
+            self.status = match std::fs::write(&path, data) {
+                Ok(()) => format!("Gespeichert: {}", path.display()),
+                Err(e) => format!("PDF: {e}"),
+            };
+        }
+    }
+
     // ------------------------------------------------------------ stage controls
 
     fn stage_controls(&mut self, ui: &mut egui::Ui) {
@@ -814,6 +1118,27 @@ impl SongStreamerApp {
                     self.stage.fullscreen = false;
                 }
             });
+        });
+        ui.collapsing("Anzeige", |ui| {
+            let l = &mut self.settings.stage;
+            ui.horizontal_wrapped(|ui| {
+                ui.checkbox(&mut l.chords, "Akkorde");
+                ui.checkbox(&mut l.next, "nächste Folie");
+                ui.checkbox(&mut l.notes, "Notizen");
+                ui.checkbox(&mut l.clock, "Uhr");
+                ui.checkbox(&mut l.countdown, "Countdown");
+            });
+            ui.add(
+                egui::Slider::new(&mut l.text_percent, 50..=200)
+                    .suffix(" %")
+                    .text("Schrift"),
+            );
+            ui.add_enabled(
+                l.next,
+                egui::Slider::new(&mut l.split_percent, 40..=85)
+                    .suffix(" %")
+                    .text("Breite Jetzt"),
+            );
         });
         ui.horizontal(|ui| {
             ui.label("Countdown");
@@ -928,6 +1253,8 @@ impl SongStreamerApp {
                 }
             });
 
+            self.media_controls(ui);
+
             ui.add_space(8.0);
             ui.label("Nächste Folie");
             let nw = w * 0.6;
@@ -999,6 +1326,12 @@ impl SongStreamerApp {
             }
         }
     }
+}
+
+fn pick_file(name: &str, extensions: &[&str]) -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new()
+        .add_filter(name, extensions)
+        .pick_file()
 }
 
 fn file_title(path: &std::path::Path) -> String {

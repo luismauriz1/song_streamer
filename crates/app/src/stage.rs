@@ -6,7 +6,9 @@ use std::time::{Duration, Instant};
 
 use egui::text::{LayoutJob, TextFormat};
 use egui::{Align, Align2, Color32, FontId, Painter, Rect, Stroke, pos2, vec2};
+use songstreamer_core::chords;
 use songstreamer_core::presentation::DisplayMode;
+use songstreamer_core::settings::StageLayout;
 use songstreamer_core::slides::{SlideContent, SlideKind};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -129,6 +131,9 @@ pub struct StageView<'a> {
     pub message: Option<&'a str>,
     pub countdown: Option<i64>,
     pub clock: String,
+    pub layout: &'a StageLayout,
+    /// Operator note of the live item.
+    pub note: &'a str,
 }
 
 fn slide_text(slide: &SlideContent) -> String {
@@ -136,6 +141,8 @@ fn slide_text(slide: &SlideContent) -> String {
         SlideKind::Text { primary, .. } => primary.join("\n"),
         SlideKind::Clock => "[Uhr]".into(),
         SlideKind::Camera(d) => format!("[Kamera: {d}]"),
+        SlideKind::Video { .. } => format!("[Video: {}]", slide.label),
+        SlideKind::Audio { .. } => format!("[Musik: {}]", slide.label),
         SlideKind::Image(p) => format!(
             "[Bild: {}]",
             p.file_name()
@@ -186,6 +193,57 @@ fn paint_fitted(
     painter.galley(pos, galley, color);
 }
 
+/// Text with chords above it, as large as fits.
+fn paint_chords(painter: &Painter, rect: Rect, lines: &[String], max_size: f32) {
+    let lines: Vec<_> = lines.iter().map(|l| chords::split_line(l)).collect();
+    let mut size = max_size;
+    loop {
+        let font = FontId::proportional(size);
+        let chord_font = FontId::proportional(size * 0.72);
+        let layout =
+            |s: &str, f: &FontId, c: Color32| painter.layout_no_wrap(s.to_string(), f.clone(), c);
+        // First pass measures, second pass paints.
+        let mut width = 0.0f32;
+        let mut shapes = Vec::new();
+        let mut y = rect.top();
+        for (text, chords) in &lines {
+            if !chords.is_empty() {
+                let mut end = f32::MIN;
+                for (pos, chord) in chords {
+                    let before: String = text
+                        .chars()
+                        .chain(std::iter::repeat(' '))
+                        .take(*pos)
+                        .collect();
+                    // A trailing space has no width in the layout; measure with a mark.
+                    let mark = layout("|", &font, Color32::WHITE).size().x;
+                    let x = (layout(&format!("{before}|"), &font, Color32::WHITE)
+                        .size()
+                        .x
+                        - mark)
+                        .max(end);
+                    let g = layout(chord, &chord_font, Color32::from_rgb(255, 200, 70));
+                    end = x + g.size().x + size * 0.3;
+                    width = width.max(x + g.size().x);
+                    shapes.push((pos2(rect.left() + x, y), g));
+                }
+                y += size * 0.78;
+            }
+            let g = layout(text, &font, Color32::WHITE);
+            width = width.max(g.size().x);
+            shapes.push((pos2(rect.left(), y), g));
+            y += size * 1.2;
+        }
+        if (width <= rect.width() && y <= rect.bottom()) || size <= 8.0 {
+            for (pos, g) in shapes {
+                painter.galley(pos, g, Color32::WHITE);
+            }
+            return;
+        }
+        size = (size * 0.93).max(8.0);
+    }
+}
+
 pub fn paint_stage(painter: &Painter, rect: Rect, v: &StageView) {
     let h = rect.height();
     let pad = h * 0.025;
@@ -195,13 +253,15 @@ pub fn paint_stage(painter: &Painter, rect: Rect, v: &StageView) {
     let bar = Rect::from_min_size(rect.min, vec2(rect.width(), h * 0.11));
     painter.rect_filled(bar, 0.0, Color32::from_gray(22));
     let big = FontId::proportional(h * 0.075);
-    painter.text(
-        pos2(bar.left() + pad, bar.center().y),
-        Align2::LEFT_CENTER,
-        &v.clock,
-        big.clone(),
-        Color32::WHITE,
-    );
+    if v.layout.clock {
+        painter.text(
+            pos2(bar.left() + pad, bar.center().y),
+            Align2::LEFT_CENTER,
+            &v.clock,
+            big.clone(),
+            Color32::WHITE,
+        );
+    }
     painter.text(
         bar.center(),
         Align2::CENTER_CENTER,
@@ -209,7 +269,7 @@ pub fn paint_stage(painter: &Painter, rect: Rect, v: &StageView) {
         FontId::proportional(h * 0.045),
         Color32::from_gray(170),
     );
-    if let Some(secs) = v.countdown {
+    if let Some(secs) = v.countdown.filter(|_| v.layout.countdown) {
         painter.text(
             pos2(bar.right() - pad, bar.center().y),
             Align2::RIGHT_CENTER,
@@ -259,15 +319,40 @@ pub fn paint_stage(painter: &Painter, rect: Rect, v: &StageView) {
         bottom = r.top();
     }
 
+    if v.layout.notes && !v.note.trim().is_empty() {
+        let r = Rect::from_min_max(
+            pos2(rect.left(), bottom - h * 0.1),
+            pos2(rect.right(), bottom),
+        );
+        painter.rect_filled(r, 0.0, Color32::from_rgb(30, 45, 60));
+        paint_fitted(
+            painter,
+            r.shrink(pad * 0.6),
+            v.note,
+            h * 0.04,
+            Color32::from_rgb(170, 210, 255),
+            Align::Min,
+        );
+        bottom = r.top();
+    }
+
     // Current (left) and next (right) slide.
     let body = Rect::from_min_max(pos2(rect.left(), top), pos2(rect.right(), bottom)).shrink(pad);
-    let split = body.left() + body.width() * 0.64;
+    let share = if v.layout.next {
+        f32::from(v.layout.split_percent.clamp(30, 90)) / 100.0
+    } else {
+        1.0
+    };
+    let split = body.left() + body.width() * share + if v.layout.next { 0.0 } else { pad };
     let cur = Rect::from_min_max(body.min, pos2(split - pad, body.bottom()));
     let next = Rect::from_min_max(pos2(split + pad, body.top()), body.max);
-    painter.line_segment(
-        [pos2(split, body.top()), pos2(split, body.bottom())],
-        Stroke::new(2.0, Color32::from_gray(60)),
-    );
+    let text_scale = f32::from(v.layout.text_percent.clamp(40, 200)) / 100.0;
+    if v.layout.next {
+        painter.line_segment(
+            [pos2(split, body.top()), pos2(split, body.bottom())],
+            Stroke::new(2.0, Color32::from_gray(60)),
+        );
+    }
 
     let label_font = FontId::proportional(h * 0.035);
     let label_h = h * 0.055;
@@ -281,14 +366,21 @@ pub fn paint_stage(painter: &Painter, rect: Rect, v: &StageView) {
     );
     if let Some(s) = v.current {
         let r = Rect::from_min_max(pos2(cur.left(), cur.top() + label_h), cur.max);
-        paint_fitted(
-            painter,
-            r,
-            &slide_text(s),
-            h * 0.085,
-            Color32::WHITE,
-            Align::Center,
-        );
+        if v.layout.chords && !s.chords.is_empty() {
+            paint_chords(painter, r, &s.chords, h * 0.075 * text_scale);
+        } else {
+            paint_fitted(
+                painter,
+                r,
+                &slide_text(s),
+                h * 0.085 * text_scale,
+                Color32::WHITE,
+                Align::Center,
+            );
+        }
+    }
+    if !v.layout.next {
+        return;
     }
 
     let next_label = v.next.map_or("Ende".to_string(), |s| s.label.clone());
@@ -305,7 +397,7 @@ pub fn paint_stage(painter: &Painter, rect: Rect, v: &StageView) {
             painter,
             r,
             &slide_text(s),
-            h * 0.05,
+            h * 0.05 * text_scale,
             Color32::from_gray(170),
             Align::Min,
         );

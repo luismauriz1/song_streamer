@@ -128,6 +128,7 @@ pub fn parse_str(text: &str) -> Song {
 
     let body = lines[i..].join("\n");
     song.parts = parse_body(&body);
+    crate::chords::import_header(&mut song, |b| decode(b).0);
     song
 }
 
@@ -249,6 +250,7 @@ pub fn write_body(parts: &[SongPart]) -> String {
 
 /// Full file text with CRLF line endings, as SongBeamer writes it.
 pub fn write_str(song: &Song) -> String {
+    let song = &crate::chords::export_header(song);
     let mut out = String::new();
     for (k, v) in &song.headers {
         out.push('#');
