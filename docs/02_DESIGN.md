@@ -197,6 +197,23 @@ Aufteilung auf Folien: höchstens ~350 Zeichen pro Folie, Verse werden nicht zer
 - Liednutzung: `core::usage` protokolliert gezeigte Lieder einmal pro Tag und erstellt Quartalsberichte
   als CSV.
 
+## 4.7 SongSelect-Import (Version 2.0.2)
+
+- `core::songselect` liest die beiden Liedtext-Downloads von CCLI SongSelect: die Textdatei
+  (Titel, Abschnitte mit Überschrift, Fußzeile mit „CCLI Song #“/„CCLI-Liednummer“, Autoren und ©)
+  und die Importdatei `.usr` (`[S A<nummer>]`, `Title=`, `Author=`, `Fields=`/`Words=` mit `/t`
+  zwischen Abschnitten und `/n` zwischen Zeilen). Lizenzhinweis und Lizenznummer der Gemeinde werden
+  verworfen, Akkorde in `[…]` entfernt.
+- Abschnittsnamen werden übersetzt (Verse → Vers, Chorus → Refrain, Pre-Chorus → Pre-Refrain),
+  Abschnitte mit mehr als vier Zeilen gleichmäßig auf Folien verteilt.
+- Ergebnis ist ein normales `Song`, das als `.sng` (UTF-8 mit BOM) gespeichert wird; Kopfzeilen
+  `Title`, `Author`, `(c)`, `CCLI`, ggf. `Key`.
+- App (`songselect.rs`): Importdialog, Ziehen und Ablegen, und `DownloadWatch`, der alle 2 s den
+  Download-Ordner nach neuen `.txt`/`.usr`-Dateien seit Programmstart durchsucht, nur echte
+  SongSelect-Dateien übernimmt und bei gleicher CCLI-Nummer keine Kopie anlegt.
+- Kein Login, kein Auslesen der SongSelect-Website: das ist nach den CCLI-Bedingungen nur Partnern
+  über die offizielle Schnittstelle erlaubt.
+
 ## 5. Rendering
 
 `render::paint(painter, rect, frame, theme, textures)` zeichnet ein 16:9-Bild in jedes Rechteck:

@@ -89,6 +89,24 @@ Ablauf. Wenn „Darf steuern“ an ist, kann der Referent weiterschalten, jede F
 antippen, Schwarz/Text aus/Logo/Uhr schalten und ein **Foto vom Handy** zeigen (es wird hinter dem
 Live-Element in den Ablauf eingefügt und in `Backgrounds/Handy` gespeichert).
 
+### Lieder aus CCLI SongSelect
+
+**Lieder → 🌐 SongSelect öffnen** öffnet songselect.ccli.com im Browser. Dort mit dem CCLI-Konto
+anmelden, Lied suchen und **Herunterladen → Liedtext** (Textdatei) oder das SongSelect-Format (`.usr`)
+wählen. Solange **„SongSelect-Downloads automatisch importieren“** an ist (Menü Lieder), übernimmt
+SongStreamer die Datei aus dem Download-Ordner von selbst: Titel, Autoren, Copyright und
+CCLI-Liednummer, Strophen/Refrain/Bridge (als „Vers“, „Refrain“, „Bridge“), lange Teile auf Folien
+mit höchstens vier Zeilen verteilt. Das Lied wird als `.sng` im Liederordner gespeichert und taucht
+damit auch im Liedbericht mit seiner CCLI-Nummer auf. Ist ein Lied mit derselben CCLI-Nummer schon
+da, wird keine Kopie angelegt. Optional kommt das Lied gleich in den Ablauf.
+
+Andere Wege: **Lieder → Lieder importieren…** (`.sng`, `.txt`, `.usr`) oder die Datei einfach auf das
+Fenster ziehen – dann kommt sie auch gleich in den Ablauf. Der Download-Ordner wird nur auf neue
+Dateien seit dem Programmstart geprüft, andere Textdateien werden ignoriert.
+
+Eine direkte Suche in SongSelect innerhalb des Programms und die automatische CCLI-Meldung gibt es
+nur für offizielle CCLI-Partner über deren Schnittstelle; ohne diese bleibt es beim Download-Weg.
+
 ### Livestream, Fernsteuerung, Berichte
 
 - **Textdatei für OBS:** enthält immer den Text der Live-Folie (Einstellungen → Livestream).
@@ -121,7 +139,7 @@ crates/app    egui-Oberfläche: Panels, Dialoge, Renderer, Beamerfenster
 assets/       Beispiellieder und Demo-Bibel (werden beim ersten Start kopiert)
 ```
 
-## Stand (Version 2.0.1)
+## Stand (Version 2.0.2)
 
 Umgesetzt ist der MVP aus dem Konzept:
 - Liederdatenbank und Volltextsuche
@@ -141,10 +159,12 @@ Seit 2.0: mehrere Ausgaben, NDI, Bauchbinde/Nur-Text-Ausgabe, Projektionsgröße
 OSC- und MIDI-Steuerung, Liedbericht (CCLI/VG Musikedition), Bibel-Volltextsuche und Parallelübersetzung,
 Diashow, portabler Betrieb. 2.0.1: Referentenansicht im Browser (Handy/Tablet, mit Passwort),
 Bildschirm-Zuordnung und Vollbild beim Einschalten je Ausgabe, Stage-Monitor als Ausgabe.
+2.0.2: Liedimport aus CCLI SongSelect (Textdatei und `.usr`), auch automatisch aus dem
+Download-Ordner und per Ziehen und Ablegen.
 
 Noch offen gegenüber SongBeamer: Akkorde und Transponieren, Video-Dateien und Videohintergründe,
-XPS, Liedimport aus PowerPoint und CCLI SongSelect, automatische CCLI-Meldung (braucht einen
-CCLI-Vertrag und deren Schnittstelle).
+XPS, Liedimport aus PowerPoint, Suche in SongSelect direkt im Programm und automatische CCLI-Meldung
+(beides nur als CCLI-Partner über deren Schnittstelle).
 
 ### Entwicklerhilfe
 
@@ -157,7 +177,8 @@ Bildschirmaufnahme-Berechtigung prüfen. Optional sind `SONGSTREAMER_DEMO_ITEM`,
 `SONGSTREAMER_DEMO_OUTPUT=stage` zeigt die erste Ausgabe als Stage-Monitor im Vollbild auf Bildschirm 1.
 `SONGSTREAMER_DEMO_NDI=full,plain,text,lower` legt NDI-Ausgaben an, `SONGSTREAMER_NDI_DUMP=<ordner>` speichert
 deren Bild als `ndi<n>.png` (auch ohne NDI-Laufzeit), `SONGSTREAMER_DEMO_PARALLEL=<bibel.xml>` zeigt den
-Demo-Psalm mit zweiter Übersetzung.
+Demo-Psalm mit zweiter Übersetzung. `SONGSTREAMER_DOWNLOAD_DIR=<ordner>` ersetzt den Download-Ordner,
+den der SongSelect-Import beobachtet.
 
 ## CI/CD (Jenkins → Artifactory)
 

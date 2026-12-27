@@ -75,6 +75,7 @@ pub struct SongStreamerApp {
     pub report: Option<(i32, u8)>,
     /// Live position and the time it went live (for automatic slideshows).
     pub slideshow_clock: ((Option<usize>, usize), f64),
+    pub download_watch: crate::songselect::DownloadWatch,
     /// Open the settings window scrolled to the outputs section.
     pub settings_tab_outputs: bool,
     pub help_open: bool,
@@ -136,6 +137,7 @@ impl SongStreamerApp {
             last_logged: None,
             report: None,
             slideshow_clock: ((None, 0), 0.0),
+            download_watch: Default::default(),
             settings_tab_outputs: false,
             help_open: false,
             confirm_new: false,
@@ -865,6 +867,7 @@ impl eframe::App for SongStreamerApp {
         self.ndi_render(&ctx);
         self.update_remote(&ctx);
         self.update_web(&ctx);
+        self.update_imports(&ctx);
         self.advance_slideshow(&ctx);
         self.handle_keys(&ctx);
         self.update_scene(&ctx);

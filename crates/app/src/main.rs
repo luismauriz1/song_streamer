@@ -16,6 +16,7 @@ mod offscreen;
 mod outputs;
 mod remote;
 mod render;
+mod songselect;
 mod stage;
 mod textures;
 mod ui;

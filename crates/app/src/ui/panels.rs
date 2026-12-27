@@ -32,9 +32,43 @@ impl SongStreamerApp {
                     if ui.button("Neues Lied…").clicked() {
                         self.editor = Some(SongEditor::new_song());
                     }
-                    if ui.button("SongBeamer-Lieder importieren (.sng)…").clicked() {
-                        self.import_songs();
+                    if ui
+                        .button("Lieder importieren (SongBeamer, SongSelect)…")
+                        .clicked()
+                    {
+                        self.import_songs_dialog();
                     }
+                    ui.separator();
+                    if ui
+                        .button("🌐 SongSelect öffnen")
+                        .on_hover_text(
+                            "Öffnet songselect.ccli.com im Browser. Dort mit dem CCLI-Konto anmelden, \
+                             Lied suchen und den Liedtext herunterladen.",
+                        )
+                        .clicked()
+                    {
+                        let ctx = ui.ctx().clone();
+                        self.open_songselect(&ctx);
+                    }
+                    let watched = self
+                        .download_watch
+                        .dir()
+                        .map_or("kein Download-Ordner gefunden".into(), |d| {
+                            format!("Beobachtet: {}", d.display())
+                        });
+                    ui.checkbox(
+                        &mut self.settings.songselect_watch,
+                        "SongSelect-Downloads automatisch importieren",
+                    )
+                    .on_hover_text(watched);
+                    ui.add_enabled(
+                        self.settings.songselect_watch,
+                        egui::Checkbox::new(
+                            &mut self.settings.songselect_add_to_schedule,
+                            "… und gleich zum Ablauf hinzufügen",
+                        ),
+                    );
+                    ui.separator();
                     if ui.button("Liederordner neu einlesen").clicked() {
                         self.rescan();
                     }
@@ -225,26 +259,6 @@ impl SongStreamerApp {
         self.presentation = Default::default();
         self.selected = None;
         self.rebuild_slides();
-    }
-
-    fn import_songs(&mut self) {
-        let Some(files) = rfd::FileDialog::new()
-            .add_filter("SongBeamer-Lied", &["sng"])
-            .pick_files()
-        else {
-            return;
-        };
-        let dir = self.settings.songs_dir();
-        let mut n = 0;
-        for f in files {
-            if let Some(name) = f.file_name()
-                && std::fs::copy(&f, dir.join(name)).is_ok()
-            {
-                n += 1;
-            }
-        }
-        self.rescan();
-        self.status = format!("{n} Lieder importiert. {}", self.library_status());
     }
 
     // ------------------------------------------------------------ status bar

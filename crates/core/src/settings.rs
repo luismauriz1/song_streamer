@@ -208,6 +208,10 @@ pub struct Settings {
     pub web_password: String,
     /// The browser may switch slides, show photos etc. (otherwise view only).
     pub web_allow_control: bool,
+    /// Import SongSelect lyric downloads from the Downloads folder automatically.
+    pub songselect_watch: bool,
+    /// Put automatically imported SongSelect songs into the schedule.
+    pub songselect_add_to_schedule: bool,
 }
 
 impl Default for Settings {
@@ -234,6 +238,8 @@ impl Default for Settings {
             web_port: 8080,
             web_password: String::new(),
             web_allow_control: true,
+            songselect_watch: true,
+            songselect_add_to_schedule: false,
         }
     }
 }

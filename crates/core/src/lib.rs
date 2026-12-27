@@ -12,6 +12,7 @@ pub mod settings;
 pub mod slides;
 pub mod sng;
 pub mod song;
+pub mod songselect;
 pub mod usage;
 
 use std::path::PathBuf;

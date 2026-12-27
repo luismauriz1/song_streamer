@@ -39,6 +39,8 @@ const PART_NAMES: &[&str] = &[
     "unbekannt",
     "unbenannt",
     "pre-bridge",
+    "post-refrain",
+    "post-chorus",
     "vamp",
     "rap",
 ];
