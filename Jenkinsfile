@@ -21,6 +21,11 @@ pipeline {
         timeout(time: 90, unit: 'MINUTES')
     }
 
+    parameters {
+        booleanParam(name: 'MIT_MAC', defaultValue: false,
+                     description: 'Mac-App auch ohne Versions-Tag bauen (nur Artifactory, kein Release)')
+    }
+
     environment {
         // Basis-URL der Artifactory-REST-Schnittstelle und Ziel-Repository (Typ "Generic").
         ART_URL  = 'https://artifacts.luispalle.de/artifactory'
@@ -112,7 +117,10 @@ pipeline {
         stage('macOS bauen') {
             when {
                 branch 'main'
-                environment name: 'RELEASE', value: 'ja'
+                anyOf {
+                    environment name: 'RELEASE', value: 'ja'
+                    expression { params.MIT_MAC }
+                }
             }
             steps {
                 script {
@@ -124,7 +132,7 @@ pipeline {
                                 checkout scm
                                 sh '''
                                     set -eu
-                                    ./packaging/macos/build_app.sh
+                                    bash packaging/macos/build_app.sh
                                     mkdir -p dist
                                     rm -f dist/*
                                     cp target/macos/SongStreamer.zip "dist/SongStreamer-$APP_VERSION-macos-$(uname -m).zip"
