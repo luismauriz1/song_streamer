@@ -31,7 +31,7 @@ fn main() {
             song.encoding,
             song.lang_count()
         );
-        for (i, s) in song_slides(&song, &settings).iter().enumerate() {
+        for (i, s) in song_slides(&song, &settings, None).iter().enumerate() {
             println!("\n[{}] {}", i + 1, s.label);
             if let SlideKind::Text {
                 primary,

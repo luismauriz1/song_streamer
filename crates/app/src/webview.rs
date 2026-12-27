@@ -60,6 +60,7 @@ fn slide_json(s: &SlideContent, id: String, files: &mut HashMap<String, PathBuf>
         }
         SlideKind::Video { .. } => v["text"] = json!(format!("▶ Video: {}", s.label)),
         SlideKind::Audio { .. } => v["text"] = json!(format!("♫ Musik: {}", s.label)),
+        SlideKind::Countdown { .. } => v["text"] = json!(format!("⏱ {}", s.label)),
         SlideKind::Clock => v["text"] = json!("◷ Uhr"),
         SlideKind::Camera(device) => v["text"] = json!(format!("◉ Kamera: {device}")),
     }
@@ -112,6 +113,10 @@ impl SongStreamerApp {
                     self.go_live(item, slide);
                     self.presentation.mode = DisplayMode::Normal;
                 }
+            }
+            WebCommand::Message(text) => {
+                self.presentation.overlay = text;
+                self.presentation.overlay_ticker = false;
             }
             WebCommand::ShowImage(path) => {
                 let title = format!("Foto vom Handy ({})", chrono::Local::now().format("%H:%M"));
@@ -180,6 +185,7 @@ impl SongStreamerApp {
             "title": self.live_item_title(),
             "mode": mode,
             "overlay": self.presentation.overlay,
+            "messages": self.settings.messages,
             "clock_overlay": self.presentation.clock_overlay,
             "message": self.stage.message,
             "note": self.presentation.item.and_then(|i| self.schedule.items.get(i)).map(|e| e.note.clone()),

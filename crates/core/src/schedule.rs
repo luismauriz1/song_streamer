@@ -74,6 +74,17 @@ pub enum ScheduleItem {
         #[serde(default)]
         looped: bool,
     },
+    /// Countdown for the congregation ("Gottesdienst beginnt in 4:32").
+    Countdown {
+        title: String,
+        /// Time of day "HH:MM"; empty = `minutes` from the moment it goes live.
+        #[serde(default)]
+        until: String,
+        #[serde(default)]
+        minutes: u32,
+        #[serde(default)]
+        auto_next: bool,
+    },
 }
 
 /// One line of the schedule: the item plus settings every kind of item can have.
@@ -128,7 +139,8 @@ impl ScheduleItem {
             | ScheduleItem::Camera { title, .. }
             | ScheduleItem::Slideshow { title, .. }
             | ScheduleItem::Video { title, .. }
-            | ScheduleItem::Audio { title, .. } => title.clone(),
+            | ScheduleItem::Audio { title, .. }
+            | ScheduleItem::Countdown { title, .. } => title.clone(),
             ScheduleItem::Bible { reference, .. } => reference.clone(),
         }
     }
@@ -146,6 +158,7 @@ impl ScheduleItem {
             ScheduleItem::Slideshow { .. } => "▦",
             ScheduleItem::Video { .. } => "▶",
             ScheduleItem::Audio { .. } => "🔊",
+            ScheduleItem::Countdown { .. } => "⏱",
         }
     }
 
@@ -163,6 +176,7 @@ impl ScheduleItem {
             ScheduleItem::Slideshow { .. } => "Diashow",
             ScheduleItem::Video { .. } => "Video",
             ScheduleItem::Audio { .. } => "Musik",
+            ScheduleItem::Countdown { .. } => "Countdown",
         }
     }
 

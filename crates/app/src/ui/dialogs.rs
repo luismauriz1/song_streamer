@@ -36,6 +36,7 @@ pub struct SongEditor {
     key: String,
     transpose: i32,
     verse_order: String,
+    arrangements: String,
     two_languages: bool,
     background: String,
     body: String,
@@ -65,6 +66,12 @@ impl SongEditor {
             key: h("Key"),
             transpose: song.transpose_steps(),
             verse_order: h("VerseOrder"),
+            arrangements: song
+                .arrangements()
+                .iter()
+                .map(|(n, o)| format!("{n}: {}", o.join(", ")))
+                .collect::<Vec<_>>()
+                .join("\n"),
             two_languages: song.lang_count() >= 2,
             background: h("BackgroundImage"),
             body: sng::write_body(&song.parts),
@@ -87,6 +94,7 @@ impl SongEditor {
             song.set_header("Transpose", &self.transpose.to_string());
         }
         song.set_optional_header("VerseOrder", &self.verse_order);
+        song.set_arrangements(&self.arrangements);
         song.set_optional_header("BackgroundImage", &self.background);
         song.set_header("Editor", "SongStreamer");
         song.parts = sng::parse_body(&self.body);
@@ -144,6 +152,14 @@ impl SongEditor {
                                 .join(",");
                         }
                     });
+                    ui.end_row();
+                    ui.label("Arrangements");
+                    ui.add(
+                        TextEdit::multiline(&mut self.arrangements)
+                            .hint_text("weitere Reihenfolgen, eine je Zeile, z. B.  Kurz: Strophe 1, Refrain")
+                            .desired_rows(2)
+                            .desired_width(f32::INFINITY),
+                    );
                     ui.end_row();
                     ui.label("Hintergrund");
                     ui.horizontal(|ui| {
@@ -311,6 +327,84 @@ impl TextDialog {
     }
 }
 
+// ------------------------------------------------------------------ countdown
+
+pub struct CountdownDialog {
+    pub title: String,
+    pub until: String,
+    pub minutes: u32,
+    pub by_time: bool,
+    pub auto_next: bool,
+    pub edit_index: Option<usize>,
+}
+
+impl Default for CountdownDialog {
+    fn default() -> Self {
+        CountdownDialog {
+            title: "Der Gottesdienst beginnt in".into(),
+            until: "10:00".into(),
+            minutes: 5,
+            by_time: true,
+            auto_next: false,
+            edit_index: None,
+        }
+    }
+}
+
+impl CountdownDialog {
+    fn valid(&self) -> bool {
+        !self.by_time || songstreamer_core::messages::seconds_until(&self.until, 0).is_some()
+    }
+
+    fn show(&mut self, ctx: &egui::Context) -> Action {
+        let mut action = Action::None;
+        let mut open = true;
+        egui::Window::new("Countdown für die Gemeinde")
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.label("Text darüber");
+                ui.add(TextEdit::singleline(&mut self.title).desired_width(320.0));
+                ui.horizontal(|ui| {
+                    ui.radio_value(&mut self.by_time, true, "bis Uhrzeit");
+                    ui.add_enabled(
+                        self.by_time,
+                        TextEdit::singleline(&mut self.until).desired_width(60.0),
+                    );
+                    if !self.valid() {
+                        ui.colored_label(Color32::LIGHT_RED, "z. B. 10:00");
+                    }
+                });
+                ui.horizontal(|ui| {
+                    ui.radio_value(&mut self.by_time, false, "Dauer ab Livegang");
+                    ui.add_enabled(
+                        !self.by_time,
+                        egui::DragValue::new(&mut self.minutes)
+                            .range(1..=180)
+                            .suffix(" min"),
+                    );
+                });
+                ui.checkbox(&mut self.auto_next, "bei 0 automatisch weiter");
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_enabled(self.valid(), egui::Button::new("Übernehmen"))
+                        .clicked()
+                    {
+                        action = Action::Ok;
+                    }
+                    if ui.button("Abbrechen").clicked() {
+                        action = Action::Cancel;
+                    }
+                });
+            });
+        if !open {
+            action = Action::Cancel;
+        }
+        action
+    }
+}
+
 // ------------------------------------------------------------------ camera
 
 pub struct CameraDialog {
@@ -368,6 +462,33 @@ impl SongStreamerApp {
                 }
                 Action::Cancel => {}
                 Action::None => self.text_dialog = Some(d),
+            }
+        }
+
+        if let Some(mut d) = self.countdown_dialog.take() {
+            match d.show(ctx) {
+                Action::Ok => {
+                    let item = ScheduleItem::Countdown {
+                        title: d.title.trim().to_string(),
+                        until: if d.by_time {
+                            d.until.trim().to_string()
+                        } else {
+                            String::new()
+                        },
+                        minutes: d.minutes,
+                        auto_next: d.auto_next,
+                    };
+                    match d.edit_index.filter(|i| *i < self.schedule.items.len()) {
+                        Some(i) => {
+                            *self.schedule.items[i] = item;
+                            self.schedule_dirty = true;
+                            self.rebuild_slides();
+                        }
+                        None => self.add_item(item),
+                    }
+                }
+                Action::Cancel => {}
+                Action::None => self.countdown_dialog = Some(d),
             }
         }
 
@@ -825,6 +946,26 @@ impl SongStreamerApp {
                     });
                     ui.weak("Einblenden mit „◷ Uhr“ oben oder Taste U. Das Element „+ Uhr“ zeigt sie bildschirmfüllend.");
                 }
+
+                ui.separator();
+                ui.heading("Einblendungen");
+                ui.weak("Eine Vorlage je Zeile. Felder in geschweiften Klammern füllst du beim Einblenden aus.");
+                let mut text = self.settings.messages.join("\n");
+                if ui
+                    .add(TextEdit::multiline(&mut text).desired_rows(4).desired_width(f32::INFINITY))
+                    .changed()
+                {
+                    self.settings.messages = text.split('\n').map(str::to_string).collect();
+                }
+                ui.horizontal(|ui| {
+                    ui.label("Automatisch ausblenden nach");
+                    ui.add(
+                        egui::DragValue::new(&mut self.settings.message_seconds)
+                            .range(0..=600)
+                            .suffix(" s"),
+                    );
+                    ui.weak("0 = von Hand");
+                });
 
                 ui.separator();
                 ui.heading("Verhalten");

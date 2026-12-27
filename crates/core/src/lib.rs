@@ -4,10 +4,12 @@
 
 pub mod bible;
 pub mod chords;
+pub mod churchtools;
 pub mod clock;
 pub mod documents;
 pub mod import;
 pub mod library;
+pub mod messages;
 pub mod presentation;
 pub mod schedule;
 pub mod settings;

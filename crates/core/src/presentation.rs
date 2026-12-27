@@ -23,6 +23,8 @@ pub struct Presentation {
     pub mode: DisplayMode,
     /// Short message shown at the bottom ("Einblendung").
     pub overlay: Option<String>,
+    /// The message scrolls through the picture instead of standing still.
+    pub overlay_ticker: bool,
     /// Clock (and date) shown in a corner of the output.
     pub clock_overlay: bool,
 }

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::bible::{self, Bible};
 use crate::library::Library;
-use crate::schedule::ScheduleItem;
+use crate::schedule::{ScheduleEntry, ScheduleItem};
 use crate::settings::Settings;
 use crate::sng;
 use crate::song::Song;
@@ -27,6 +27,11 @@ pub enum SlideKind {
         path: PathBuf,
         looped: bool,
         muted: bool,
+    },
+    /// Large countdown under the title.
+    Countdown {
+        until: String,
+        minutes: u32,
     },
     /// Music starts; the picture shows only the background.
     Audio {
@@ -84,8 +89,8 @@ pub struct Sources<'a> {
     pub cache_dir: &'a Path,
 }
 
-pub fn build(item: &ScheduleItem, src: &mut Sources) -> Result<Vec<SlideContent>> {
-    match item {
+pub fn build(entry: &ScheduleEntry, src: &mut Sources) -> Result<Vec<SlideContent>> {
+    match &entry.item {
         ScheduleItem::Song { path, .. } => {
             let loaded;
             let song = match src.library.get_by_path(path) {
@@ -95,7 +100,11 @@ pub fn build(item: &ScheduleItem, src: &mut Sources) -> Result<Vec<SlideContent>
                     &loaded
                 }
             };
-            Ok(song_slides(song, src.settings))
+            Ok(song_slides(
+                song,
+                src.settings,
+                entry.arrangement.as_deref(),
+            ))
         }
         ScheduleItem::Bible {
             reference,
@@ -217,6 +226,19 @@ pub fn build(item: &ScheduleItem, src: &mut Sources) -> Result<Vec<SlideContent>
                 ..Default::default()
             }])
         }
+        ScheduleItem::Countdown {
+            title,
+            until,
+            minutes,
+            ..
+        } => Ok(vec![SlideContent {
+            label: title.clone(),
+            kind: SlideKind::Countdown {
+                until: until.clone(),
+                minutes: *minutes,
+            },
+            ..Default::default()
+        }]),
         ScheduleItem::Camera { device, title } => Ok(vec![SlideContent {
             label: title.clone(),
             part: String::new(),
@@ -289,7 +311,11 @@ pub fn song_footer(song: &Song, main_language: u8) -> String {
     parts.join(" · ")
 }
 
-pub fn song_slides(song: &Song, settings: &Settings) -> Vec<SlideContent> {
+pub fn song_slides(
+    song: &Song,
+    settings: &Settings,
+    arrangement: Option<&str>,
+) -> Vec<SlideContent> {
     let background = song
         .header("BackgroundImage")
         .filter(|s| !s.trim().is_empty())
@@ -297,7 +323,7 @@ pub fn song_slides(song: &Song, settings: &Settings) -> Vec<SlideContent> {
         .filter(|p| p.exists());
     let footer = song_footer(song, settings.main_language);
     let mut out = Vec::new();
-    for (pi, part) in song.ordered_parts().into_iter().enumerate() {
+    for (pi, part) in song.parts_for(arrangement).into_iter().enumerate() {
         let n = part.slides.len();
         for (si, slide) in part.slides.iter().enumerate() {
             let d = song.display_lines(slide, settings.main_language);
@@ -371,7 +397,7 @@ mod tests {
         let song = sng::parse_str(
             "#Title=T\n#Author=A\n#CCLI=42\n#VerseOrder=Refrain,Strophe 1,Refrain\n---\nStrophe 1\na\n--\nb\n---\nRefrain\nr\n",
         );
-        let slides = song_slides(&song, &Settings::default());
+        let slides = song_slides(&song, &Settings::default(), None);
         let labels: Vec<_> = slides.iter().map(|s| s.label.as_str()).collect();
         assert_eq!(
             labels,
@@ -382,6 +408,13 @@ mod tests {
             Some("T · A · CCLI-Liednummer 42")
         );
         assert!(slides[1].footer.is_none());
+        let mut song = song;
+        song.set_arrangements("Kurz: Refrain\nunbrauchbar\nLang: Strophe 1, Refrain, Refrain");
+        assert_eq!(song.arrangements().len(), 2);
+        let kurz = song_slides(&song, &Settings::default(), Some("Kurz"));
+        assert_eq!(kurz.len(), 1);
+        // Unknown arrangement: the song's own order.
+        assert_eq!(song_slides(&song, &Settings::default(), Some("?")).len(), 4);
     }
 
     #[test]

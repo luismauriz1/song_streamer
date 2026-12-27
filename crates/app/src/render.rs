@@ -41,11 +41,15 @@ pub fn fit_16_9(outer: Rect) -> Rect {
 pub struct ClockText {
     pub time: String,
     pub date: String,
+    /// Seconds since midnight.
+    pub now_secs: i64,
+    /// Seconds the live countdown has been running.
+    pub live_secs: i64,
 }
 
 impl ClockText {
     pub fn now(seconds: bool) -> Self {
-        use chrono::{Datelike, Local};
+        use chrono::{Datelike, Local, Timelike};
         let now = Local::now();
         ClockText {
             time: now
@@ -57,7 +61,17 @@ impl ClockText {
                 now.month(),
                 now.year(),
             ),
+            now_secs: i64::from(now.num_seconds_from_midnight()),
+            live_secs: 0,
         }
+    }
+}
+
+impl ClockText {
+    /// Remaining seconds of a countdown slide (never negative).
+    pub fn countdown(&self, until: &str, minutes: u32) -> i64 {
+        songstreamer_core::messages::seconds_until(until, self.now_secs)
+            .unwrap_or_else(|| (i64::from(minutes) * 60 - self.live_secs).max(0))
     }
 }
 
@@ -134,6 +148,9 @@ impl Renderer<'_> {
                     if slide.kind == SlideKind::Clock {
                         self.paint_clock_slide(&painter, rect, scale);
                     }
+                    if let SlideKind::Countdown { until, minutes } = &slide.kind {
+                        self.paint_countdown(&painter, rect, &slide.label, until, *minutes, scale);
+                    }
                     if let SlideKind::Text {
                         primary,
                         translation,
@@ -166,6 +183,9 @@ impl Renderer<'_> {
         match &slide.kind {
             SlideKind::Clock if self.content == OutputContent::TextOnly => {
                 self.paint_clock_slide(painter, rect, scale)
+            }
+            SlideKind::Countdown { until, minutes } if self.content == OutputContent::TextOnly => {
+                self.paint_countdown(painter, rect, &slide.label, until, *minutes, scale)
             }
             SlideKind::Text {
                 primary,
@@ -210,6 +230,64 @@ impl Renderer<'_> {
             }
             _ => {}
         }
+    }
+
+    /// Countdown for the congregation: title above, large digits below.
+    fn paint_countdown(
+        &self,
+        painter: &Painter,
+        rect: Rect,
+        title: &str,
+        until: &str,
+        minutes: u32,
+        scale: f32,
+    ) {
+        let secs = self.clock.countdown(until, minutes);
+        let color = rgb(self.theme.text_color);
+        let mut y = rect.center().y - 170.0 * scale;
+        for (text, size) in [
+            (title.to_string(), 80.0),
+            (crate::stage::format_countdown(secs), 240.0),
+        ] {
+            let g = painter.layout(
+                text,
+                FontId::proportional(size * scale),
+                color,
+                rect.width() * 0.9,
+            );
+            let pos = pos2(rect.center().x - g.size().x / 2.0, y);
+            if self.theme.shadow {
+                painter.galley_with_override_text_color(
+                    pos + Vec2::splat(4.0 * scale),
+                    g.clone(),
+                    Color32::from_black_alpha(150),
+                );
+            }
+            y += g.size().y + 10.0 * scale;
+            painter.galley(pos, g, color);
+        }
+    }
+
+    /// A message scrolling from right to left. `t` = seconds since it was switched on.
+    pub fn paint_ticker(&self, painter: &Painter, rect: Rect, text: &str, t: f64) {
+        let scale = rect.height() / REF_HEIGHT;
+        let galley = painter.layout_no_wrap(
+            text.replace('\n', "   ·   "),
+            FontId::proportional(46.0 * scale),
+            Color32::WHITE,
+        );
+        let band_h = galley.size().y + 36.0 * scale;
+        let band = Rect::from_min_max(pos2(rect.left(), rect.bottom() - band_h), rect.max);
+        painter.rect_filled(band, 0.0, Color32::from_black_alpha(240));
+        let way = rect.width() + galley.size().x;
+        let x = (t as f32 * 190.0 * scale) % way.max(1.0);
+        painter
+            .with_clip_rect(band.intersect(painter.clip_rect()))
+            .galley(
+                pos2(band.right() - x, band.top() + 18.0 * scale),
+                galley,
+                Color32::WHITE,
+            );
     }
 
     /// The "Einblendung": a translucent band at the bottom.

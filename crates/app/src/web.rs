@@ -27,6 +27,8 @@ pub enum WebCommand {
         item: usize,
         slide: usize,
     },
+    /// Show (or with `None` hide) a message on the outputs.
+    Message(Option<String>),
     /// A photo uploaded from the phone: add it to the schedule and show it.
     ShowImage(PathBuf),
 }
@@ -192,12 +194,24 @@ fn handle(mut req: Request, shared: &Mutex<Shared>, tx: &Sender<WebCommand>, ctx
     }
 
     // Everything below needs a valid login (if a password is set).
+    let wrong_password;
     let (authorized, allow_control) = {
         let sh = shared.lock().unwrap();
-        let ok =
-            sh.password.is_empty() || cookie_token(&req).is_some_and(|t| sh.tokens.contains(&t));
+        // Button panels (Bitfocus Companion, Stream Deck) send the password as a header.
+        let header_password = req
+            .headers()
+            .iter()
+            .find(|h| h.field.equiv("X-Password"))
+            .map(|h| h.value.as_str() == sh.password);
+        let ok = sh.password.is_empty()
+            || cookie_token(&req).is_some_and(|t| sh.tokens.contains(&t))
+            || header_password == Some(true);
+        wrong_password = header_password == Some(false);
         (ok, sh.allow_control)
     };
+    if !authorized && wrong_password {
+        std::thread::sleep(std::time::Duration::from_millis(800));
+    }
     if !authorized {
         let _ = req.respond(text(401, "Anmeldung nötig"));
         return;
@@ -305,6 +319,12 @@ pub fn parse_command(body: &str) -> Option<WebCommand> {
         "clock" => WebCommand::Remote(Command::Clock),
         "playpause" => WebCommand::Remote(Command::PlayPause),
         "musicstop" => WebCommand::Remote(Command::MusicStop),
+        "message" => {
+            let text: String = v.get("text")?.as_str()?.trim().chars().take(300).collect();
+            WebCommand::Message((!text.is_empty()).then_some(text))
+        }
+        "slide" => WebCommand::Remote(Command::Slide(num("slide")?)),
+        "item" => WebCommand::Remote(Command::Item(num("item")?)),
         "goto" => WebCommand::GoTo {
             item: num("item")?,
             slide: num("slide")?,
@@ -330,6 +350,14 @@ mod tests {
         assert_eq!(parse_command(r#"{"cmd":"goto","item":2}"#), None);
         assert_eq!(parse_command(r#"{"cmd":"rm -rf"}"#), None);
         assert_eq!(parse_command("kein json"), None);
+        assert_eq!(
+            parse_command(r#"{"cmd":"message","text":" Hallo "}"#),
+            Some(WebCommand::Message(Some("Hallo".into())))
+        );
+        assert_eq!(
+            parse_command(r#"{"cmd":"message","text":""}"#),
+            Some(WebCommand::Message(None))
+        );
     }
 
     #[test]

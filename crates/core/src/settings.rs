@@ -220,6 +220,13 @@ pub struct Settings {
     /// Remembered stage monitor window position/size (logical pixels).
     pub stage_rect: Option<[f32; 4]>,
     pub stage: StageLayout,
+    /// Message templates with placeholders in braces.
+    pub messages: Vec<String>,
+    /// Hide messages after this many seconds; 0 = by hand.
+    pub message_seconds: u32,
+    /// ChurchTools address and login token.
+    pub churchtools_url: String,
+    pub churchtools_token: String,
     /// All outputs (projector windows and NDI sources).
     pub outputs: Vec<OutputConfig>,
     /// Text file that always contains the live slide text (for OBS "Text from file").
@@ -259,6 +266,14 @@ impl Default for Settings {
             output_rect: None,
             stage_rect: None,
             stage: StageLayout::default(),
+            messages: vec![
+                "Die Eltern von {Nummer} bitte zum Kindergottesdienst".into(),
+                "Bitte das Auto mit dem Kennzeichen {Kennzeichen} umparken".into(),
+                "Bitte die Handys lautlos stellen".into(),
+            ],
+            message_seconds: 0,
+            churchtools_url: String::new(),
+            churchtools_token: String::new(),
             outputs: Vec::new(),
             text_file: None,
             osc_enabled: false,

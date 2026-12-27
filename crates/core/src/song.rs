@@ -121,10 +121,35 @@ impl Song {
             .unwrap_or_default()
     }
 
+    /// Named alternative orders, stored as `#Arrangement=Name:Vers 1,Refrain`.
+    pub fn arrangements(&self) -> Vec<(String, Vec<String>)> {
+        self.headers
+            .iter()
+            .filter(|(k, _)| k.eq_ignore_ascii_case("Arrangement"))
+            .filter_map(|(_, v)| parse_arrangement(v))
+            .collect()
+    }
+
+    /// Replace all arrangements; `text` has one `Name: Vers 1, Refrain` per line.
+    pub fn set_arrangements(&mut self, text: &str) {
+        self.remove_header("Arrangement");
+        for (name, order) in text.lines().filter_map(parse_arrangement) {
+            self.headers
+                .push(("Arrangement".into(), format!("{name}:{}", order.join(","))));
+        }
+    }
+
     /// Parts in presentation order. Unknown names in the verse order are skipped;
     /// without a verse order the parts are used in file order.
     pub fn ordered_parts(&self) -> Vec<&SongPart> {
-        let order = self.verse_order();
+        self.parts_for(None)
+    }
+
+    /// Parts in the order of the named arrangement (or the standard order).
+    pub fn parts_for(&self, arrangement: Option<&str>) -> Vec<&SongPart> {
+        let order = arrangement
+            .and_then(|a| self.arrangements().into_iter().find(|(n, _)| n == a))
+            .map_or_else(|| self.verse_order(), |(_, o)| o);
         if order.is_empty() {
             return self.parts.iter().collect();
         }
@@ -208,6 +233,16 @@ impl Song {
             Vec::new()
         }
     }
+}
+
+fn parse_arrangement(line: &str) -> Option<(String, Vec<String>)> {
+    let (name, order) = line.split_once(':')?;
+    let order: Vec<String> = order
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    (!name.trim().is_empty() && !order.is_empty()).then(|| (name.trim().to_string(), order))
 }
 
 /// Language marker of a line: returns (prefix incl. trailing space, language digits).

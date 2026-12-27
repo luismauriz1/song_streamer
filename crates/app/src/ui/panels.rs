@@ -229,6 +229,9 @@ impl SongStreamerApp {
         {
             self.open_schedule(&p);
         }
+        if ui.button("Ablauf aus ChurchTools…").clicked() {
+            self.churchtools.open = true;
+        }
         if ui.button("Ablauf speichern").clicked() {
             self.save_schedule(None);
         }
@@ -372,6 +375,9 @@ impl SongStreamerApp {
                 .clicked()
             {
                 self.camera_dialog = Some(CameraDialog::new(&mut self.cameras));
+            }
+            if ui.small_button("+ Countdown").on_hover_text("Zählt für die Gemeinde herunter, z. B. bis zum Beginn").clicked() {
+                self.countdown_dialog = Some(Default::default());
             }
             if ui.small_button("+ Uhr").on_hover_text("Große Uhr mit Datum, z. B. vor Gottesdienstbeginn").clicked() {
                 self.add_item(ScheduleItem::Clock { title: "Uhr".into() });
@@ -581,6 +587,21 @@ impl SongStreamerApp {
                     self.rebuild_slides();
                 }
             }
+            Some(ScheduleItem::Countdown {
+                title,
+                until,
+                minutes,
+                auto_next,
+            }) => {
+                self.countdown_dialog = Some(crate::ui::dialogs::CountdownDialog {
+                    by_time: !until.is_empty(),
+                    title,
+                    until,
+                    minutes: minutes.max(1),
+                    auto_next,
+                    edit_index: Some(i),
+                });
+            }
             Some(ScheduleItem::Clock { .. }) => {
                 self.status = "Uhr-Darstellung: Extras → Einstellungen → Uhr".into();
             }
@@ -775,6 +796,7 @@ impl SongStreamerApp {
             });
             self.media_item_options(ui, sel);
             self.transpose_controls(ui, sel);
+            self.entry_options(ui, sel);
             ui.separator();
 
             let slides = match self.slides.get(sel) {
@@ -987,6 +1009,100 @@ impl SongStreamerApp {
                 self.media.volume = v / 100.0;
             }
         });
+    }
+
+    // ------------------------------------------------------------ note, arrangement
+
+    /// Settings every schedule entry can have.
+    fn entry_options(&mut self, ui: &mut egui::Ui, sel: usize) {
+        let arrangements: Vec<String> = match &self.schedule.items[sel].item {
+            ScheduleItem::Song { path, .. } => self
+                .library
+                .get_by_path(path)
+                .map(|s| s.arrangements().into_iter().map(|(n, _)| n).collect())
+                .unwrap_or_default(),
+            _ => Vec::new(),
+        };
+        let entry = &mut self.schedule.items[sel];
+        let before = entry.clone();
+        if !arrangements.is_empty() {
+            ui.horizontal(|ui| {
+                ui.label("Arrangement");
+                egui::ComboBox::from_id_salt("arrangement")
+                    .selected_text(entry.arrangement.as_deref().unwrap_or("Standard"))
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut entry.arrangement, None, "Standard");
+                        for a in &arrangements {
+                            ui.selectable_value(&mut entry.arrangement, Some(a.clone()), a);
+                        }
+                    });
+            });
+        }
+        ui.horizontal(|ui| {
+            ui.label("Notiz");
+            ui.add(
+                egui::TextEdit::singleline(&mut entry.note)
+                    .hint_text("nur für Technik, Bühne und Ausdruck")
+                    .desired_width(f32::INFINITY),
+            );
+        });
+        if *entry != before {
+            let rebuild = entry.arrangement != before.arrangement;
+            self.schedule_dirty = true;
+            if rebuild {
+                self.rebuild_slides();
+            }
+        }
+    }
+
+    /// Pick a message template and fill in its fields.
+    fn message_templates(&mut self, ui: &mut egui::Ui) {
+        use songstreamer_core::messages;
+        let list: Vec<String> = self
+            .settings
+            .messages
+            .iter()
+            .filter(|m| !m.trim().is_empty())
+            .cloned()
+            .collect();
+        if list.is_empty() {
+            return;
+        }
+        let mut changed = false;
+        egui::ComboBox::from_id_salt("message_template")
+            .selected_text(if self.message_template.is_empty() {
+                "Vorlage wählen…"
+            } else {
+                &self.message_template
+            })
+            .width(ui.available_width())
+            .truncate()
+            .show_ui(ui, |ui| {
+                for m in list {
+                    if ui
+                        .selectable_label(self.message_template == m, &m)
+                        .clicked()
+                    {
+                        self.message_template = m;
+                        self.message_values = messages::placeholders(&self.message_template)
+                            .into_iter()
+                            .map(|p| (p, String::new()))
+                            .collect();
+                        changed = true;
+                    }
+                }
+            });
+        for (name, value) in &mut self.message_values {
+            ui.horizontal(|ui| {
+                ui.label(name.as_str());
+                changed |= ui
+                    .add(egui::TextEdit::singleline(value).desired_width(f32::INFINITY))
+                    .changed();
+            });
+        }
+        if changed {
+            self.overlay_input = messages::fill(&self.message_template, &self.message_values);
+        }
     }
 
     // ------------------------------------------------------------ chords
@@ -1281,6 +1397,7 @@ impl SongStreamerApp {
             ui.add_space(10.0);
             ui.separator();
             ui.label(RichText::new("Einblendung").strong());
+            self.message_templates(ui);
             ui.add(
                 egui::TextEdit::multiline(&mut self.overlay_input)
                     .hint_text("z. B. „Die Eltern von Max bitte in den Kinderraum“")
@@ -1291,6 +1408,7 @@ impl SongStreamerApp {
                 if ui.button("▶ Einblenden").clicked() {
                     self.show_overlay();
                 }
+                ui.checkbox(&mut self.message_ticker, "Lauftext");
                 if ui
                     .add_enabled(
                         self.presentation.overlay.is_some(),

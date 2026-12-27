@@ -32,7 +32,10 @@
   .next .txt { font-size:clamp(16px,3.2vw,24px); color:#cfcfcf; white-space:pre-wrap; }
   .chord { display:inline-block; position:relative; width:0; }
   .chord i { position:absolute; bottom:.95em; left:0; font-style:normal; font-weight:700; font-size:.72em; color:#ffc846; white-space:nowrap; }
-  .withchords { line-height:2.15; }
+  .withchords { line-height:2.15; padding-top:.35em; }
+  .msgs { padding:0 14px 10px; display:grid; gap:8px; }
+  .msgs select, .msgs input { width:100%; font:inherit; padding:12px; border-radius:12px; border:1px solid #333; background:#111; color:var(--text); }
+  .msgs .row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
   .note { margin:10px 14px 0; padding:10px 12px; border-radius:10px; background:#1b2a38; color:#aad2ff; display:none; white-space:pre-wrap; }
   .tr { color:var(--dim); font-size:.8em; }
   .card img { max-width:100%; max-height:42vh; border-radius:8px; display:block; }
@@ -61,7 +64,7 @@
   .login input { width:100%; font:inherit; padding:14px; border-radius:12px; border:1px solid #333; background:#111; color:var(--text); margin:14px 0; }
   .login button { width:100%; background:var(--accent); border-color:var(--accent); }
   .err { color:#ff8a8a; min-height:1.4em; }
-  .viewonly .controls, .viewonly .modes:not(#chordRow), .viewonly .upload { display:none; }
+  .viewonly .msgs, .viewonly .msgs-h, .viewonly .controls, .viewonly .modes:not(#chordRow), .viewonly .upload { display:none; }
   .viewonly .slide, .viewonly .item > .head { cursor:default; }
   .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#222; border:1px solid #444; padding:10px 16px; border-radius:10px; display:none; }
 </style>
@@ -103,6 +106,12 @@
   </div>
   <div class="upload">
     <label>📷 Foto oder Bild vom Gerät zeigen<input id="file" type="file" accept="image/*"></label>
+  </div>
+  <h2 class="msgs-h">Einblendung</h2>
+  <div class="msgs" id="msgs">
+    <select id="msgTpl" aria-label="Vorlage"></select>
+    <div id="msgFields" style="display:grid;gap:8px"></div>
+    <div class="row"><button id="msgShow">Einblenden</button><button id="msgHide">Ausblenden</button></div>
   </div>
   <h2>Ablauf – Folie antippen, um sie zu zeigen</h2>
   <div class="items" id="items"></div>
@@ -153,6 +162,7 @@ function render(s) {
   const msg = $("message");
   msg.style.display = s.message ? "block" : "none";
   msg.textContent = s.message || "";
+  renderTemplates(s.messages);
   const note = $("note");
   note.style.display = s.note ? "block" : "none";
   note.textContent = s.note || "";
@@ -223,6 +233,28 @@ document.addEventListener("click", e => {
     lastItemsKey = ""; renderItems(state);
   }
 });
+let tplKey = "";
+function renderTemplates(list) {
+  const key = JSON.stringify(list || []);
+  if (key === tplKey) return;
+  tplKey = key;
+  $("msgTpl").innerHTML = (list || []).map(t => `<option>${esc(t)}</option>`).join("") + "<option value=''>Eigener Text …</option>";
+  renderFields();
+}
+function renderFields() {
+  const t = $("msgTpl").value;
+  const names = t ? [...new Set([...t.matchAll(/\{([^}]*)\}/g)].map(m => m[1].trim()))] : ["Text"];
+  $("msgFields").innerHTML = names.map(n => `<input data-name="${esc(n)}" placeholder="${esc(n)}">`).join("");
+}
+$("msgTpl").onchange = renderFields;
+$("msgShow").onclick = () => {
+  const vals = {};
+  document.querySelectorAll("#msgFields input").forEach(i => vals[i.dataset.name] = i.value.trim());
+  if (Object.values(vals).some(v => !v)) { toast("Bitte alle Felder ausfüllen"); return; }
+  const t = $("msgTpl").value;
+  cmd({cmd:"message", text: t ? t.replace(/\{([^}]*)\}/g, (_, n) => vals[n.trim()]) : vals.Text});
+};
+$("msgHide").onclick = () => cmd({cmd:"message", text:""});
 $("chordBtn").onclick = () => { chordsOn = !chordsOn; localStorage.setItem("chords", chordsOn ? "1" : "0"); if (state) render(state); };
 $("loginBtn").onclick = login;
 $("pw").addEventListener("keydown", e => { if (e.key === "Enter") login(); });

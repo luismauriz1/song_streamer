@@ -45,6 +45,15 @@ pub struct SongStreamerApp {
     pub music_started: Option<(usize, usize)>,
     pub camera_dialog: Option<CameraDialog>,
     pub clock: ClockText,
+    /// Live position and start of the running countdown slide.
+    countdown_live: Option<((usize, usize), std::time::Instant)>,
+    /// Shown message and the time it appeared.
+    overlay_shown: Option<(String, f64)>,
+    pub message_template: String,
+    pub message_values: Vec<(String, String)>,
+    pub message_ticker: bool,
+    pub churchtools: crate::churchtools::ChurchToolsDialog,
+    pub countdown_dialog: Option<crate::ui::dialogs::CountdownDialog>,
     /// Item shown in the slide grid.
     pub selected: Option<usize>,
 
@@ -113,6 +122,13 @@ impl SongStreamerApp {
             music_started: None,
             camera_dialog: None,
             clock: ClockText::now(settings.theme.clock_seconds),
+            countdown_live: None,
+            overlay_shown: None,
+            message_template: String::new(),
+            message_values: Vec::new(),
+            message_ticker: false,
+            churchtools: Default::default(),
+            countdown_dialog: None,
             library: Library::scan(&settings.songs_dir()),
             bible_list: scan_bibles(&settings.bibles_dir()),
             settings,
@@ -539,6 +555,66 @@ impl SongStreamerApp {
     pub fn show_overlay(&mut self) {
         let text = self.overlay_input.trim();
         self.presentation.overlay = (!text.is_empty()).then(|| text.to_string());
+        self.presentation.overlay_ticker = self.message_ticker;
+    }
+
+    /// Run the live countdown; go on when it is over, if the item asks for it.
+    fn update_countdown(&mut self) {
+        let live = match (self.live_slide().map(|s| &s.kind), self.presentation.item) {
+            (Some(SlideKind::Countdown { until, minutes }), Some(i)) => {
+                Some(((i, self.presentation.slide), until.clone(), *minutes))
+            }
+            _ => None,
+        };
+        let Some((pos, until, minutes)) = live else {
+            self.countdown_live = None;
+            return;
+        };
+        let start = match self.countdown_live {
+            Some((p, t)) if p == pos => t,
+            _ => {
+                let t = std::time::Instant::now();
+                self.countdown_live = Some((pos, t));
+                t
+            }
+        };
+        self.clock.live_secs = start.elapsed().as_secs() as i64;
+        if self.clock.countdown(&until, minutes) == 0
+            && matches!(
+                self.schedule.items.get(pos.0).map(|e| &e.item),
+                Some(ScheduleItem::Countdown {
+                    auto_next: true,
+                    ..
+                })
+            )
+        {
+            self.apply_remote(crate::remote::Command::Next);
+        }
+    }
+
+    /// Remember when the message appeared (for the ticker) and hide it in time.
+    fn update_overlay(&mut self, ctx: &egui::Context) {
+        let now = ctx.input(|i| i.time);
+        match &self.presentation.overlay {
+            None => self.overlay_shown = None,
+            Some(text) => {
+                if self.overlay_shown.as_ref().is_none_or(|(t, _)| t != text) {
+                    self.overlay_shown = Some((text.clone(), now));
+                }
+                let shown = now - self.overlay_shown.as_ref().map_or(now, |(_, t)| *t);
+                let limit = f64::from(self.settings.message_seconds);
+                if limit > 0.0 && shown >= limit {
+                    self.presentation.overlay = None;
+                    ctx.request_repaint();
+                } else if self.presentation.overlay_ticker {
+                    ctx.request_repaint();
+                } else if limit > 0.0 {
+                    ctx.request_repaint_after(std::time::Duration::from_secs_f64(
+                        (limit - shown).max(0.05),
+                    ));
+                }
+            }
+        }
     }
 
     // ---------------------------------------------------------------- keyboard
@@ -742,7 +818,12 @@ impl SongStreamerApp {
         if self.presentation.mode != DisplayMode::Black
             && let Some(text) = &self.presentation.overlay
         {
-            r.paint_overlay(painter, rect, text);
+            if self.presentation.overlay_ticker {
+                let start = self.overlay_shown.as_ref().map_or(0.0, |(_, t)| *t);
+                r.paint_ticker(painter, rect, text, ctx.input(|i| i.time) - start);
+            } else {
+                r.paint_overlay(painter, rect, text);
+            }
         }
         if self.presentation.clock_overlay && self.presentation.mode != DisplayMode::Black {
             r.paint_clock_overlay(painter, rect);
@@ -778,12 +859,14 @@ impl SongStreamerApp {
 impl SongStreamerApp {
     /// Is a clock visible anywhere (overlay, or a clock slide live / selected)?
     fn clock_visible(&self) -> bool {
-        let is_clock = |s: Option<&SlideContent>| s.is_some_and(|s| s.kind == SlideKind::Clock);
+        let moves =
+            |s: &SlideContent| matches!(s.kind, SlideKind::Clock | SlideKind::Countdown { .. });
+        let is_clock = |s: Option<&SlideContent>| s.is_some_and(moves);
         self.presentation.clock_overlay
             || is_clock(self.live_slide())
             || self
                 .selected
-                .is_some_and(|i| self.slides_of(i).iter().any(|s| s.kind == SlideKind::Clock))
+                .is_some_and(|i| self.slides_of(i).iter().any(moves))
     }
 
     /// Run exactly the cameras that are live, next, or shown in the slide grid.
@@ -954,6 +1037,8 @@ impl eframe::App for SongStreamerApp {
             d.tick(&ctx);
         }
         self.clock = ClockText::now(self.settings.theme.clock_seconds);
+        self.update_countdown();
+        self.update_overlay(&ctx);
         if self.docs.poll() {
             self.rebuild_slides();
         }
@@ -976,6 +1061,7 @@ impl eframe::App for SongStreamerApp {
         self.live_panel(ui);
         self.slides_panel(ui);
         self.dialogs(&ctx);
+        self.churchtools_window(&ctx);
         self.report_window(&ctx);
 
         self.ndi_paint(&ctx);
