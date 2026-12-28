@@ -190,7 +190,7 @@ Animationen und eingebettete Videos werden nicht abgespielt.
 
 1. **Einfügen → Eigene Folien…** wählen.
 2. Links bei „+ Folie“ ein Muster wählen, zum Beispiel „Titel und Text“.
-3. Oben mit „+ Text“, „+ Rechteck“, „+ Ellipse“ oder „+ Bild“ Elemente hinzufügen.
+3. Oben mit „+ Text“, „+ Rechteck“, „+ Ellipse“, „+ Uhr“ oder „+ Bild“ Elemente hinzufügen.
 4. Elemente mit der Maus **ziehen**. Das blaue Quadrat unten rechts ändert die **Größe**. In der Nähe
    von Mitte und Rand rastet das Element ein.
 5. Rechts Text, Farbe, Schriftgröße, Deckkraft und genaue Position einstellen. Ist nichts ausgewählt,
@@ -198,7 +198,10 @@ Animationen und eingebettete Videos werden nicht abgespielt.
 6. **Übernehmen**.
 
 „Rückgängig“ nimmt Schritt für Schritt zurück. **Entf** löscht das ausgewählte Element.
-`{Uhrzeit}` und `{Datum}` im Text werden automatisch ersetzt.
+
+**Uhr auf der Folie:** „+ Uhr“ setzt eine laufende Uhr auf die Folie. Rechts wählst du Uhrzeit, Datum oder
+beides, auf Wunsch mit Sekunden, dazu Größe, Farbe und Ausrichtung. Soll die Uhrzeit mitten in einem Satz
+stehen, schreib `{Uhrzeit}` oder `{Datum}` in einen Text. Beides wird automatisch ersetzt.
 
 Zum späteren Ändern das Element im Ablauf auswählen und auf „Bearbeiten“ klicken.
 

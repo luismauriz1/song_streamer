@@ -989,11 +989,12 @@ impl SongStreamerApp {
     fn clock_visible(&self) -> bool {
         let moves = |s: &SlideContent| match &s.kind {
             SlideKind::Clock | SlideKind::Countdown { .. } => true,
-            SlideKind::Design(d) => d.plain_text().contains("{Uhrzeit}"),
+            SlideKind::Design(d) => d.has_clock(),
             _ => false,
         };
         let is_clock = |s: Option<&SlideContent>| s.is_some_and(moves);
         self.presentation.clock_overlay
+            || self.designer.is_some()
             || is_clock(self.live_slide())
             || self
                 .selected

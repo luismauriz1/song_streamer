@@ -15,6 +15,15 @@ pub enum TextAlign {
     Right,
 }
 
+/// What a clock element shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum ClockShow {
+    #[default]
+    Time,
+    Date,
+    Both,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum ElementKind {
@@ -42,6 +51,19 @@ pub enum ElementKind {
         #[serde(default)]
         cover: bool,
     },
+    /// Running clock; the date is smaller when it stands below the time.
+    Clock {
+        #[serde(default)]
+        show: ClockShow,
+        #[serde(default)]
+        seconds: bool,
+        size: f32,
+        color: [u8; 3],
+        #[serde(default)]
+        align: TextAlign,
+        #[serde(default)]
+        shadow: bool,
+    },
 }
 
 impl ElementKind {
@@ -51,6 +73,7 @@ impl ElementKind {
             ElementKind::Rect { .. } => "Rechteck",
             ElementKind::Ellipse { .. } => "Ellipse",
             ElementKind::Image { .. } => "Bild",
+            ElementKind::Clock { .. } => "Uhr",
         }
     }
 }
@@ -116,6 +139,17 @@ impl Default for DesignSlide {
 }
 
 impl DesignSlide {
+    /// Something on the slide changes with the time of day.
+    pub fn has_clock(&self) -> bool {
+        self.elements.iter().any(|e| match &e.kind {
+            ElementKind::Clock { .. } => true,
+            ElementKind::Text { text, .. } => {
+                text.contains("{Uhrzeit}") || text.contains("{Datum}")
+            }
+            _ => false,
+        })
+    }
+
     /// All text of the slide, top to bottom (stage view, web view, text file).
     pub fn plain_text(&self) -> String {
         let mut texts: Vec<(f32, &str)> = self
@@ -237,6 +271,29 @@ mod tests {
         let e: Element =
             serde_json::from_str(r#"{"rect":[0,0,1,1],"kind":"ellipse","color":[1,2,3]}"#).unwrap();
         assert_eq!(e.opacity, 1.0);
+    }
+
+    #[test]
+    fn clock_element() {
+        let e: Element = serde_json::from_str(
+            r#"{"rect":[0,0,1,1],"kind":"clock","size":100.0,"color":[1,2,3]}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            e.kind,
+            ElementKind::Clock {
+                show: ClockShow::Time,
+                seconds: false,
+                ..
+            }
+        ));
+        let mut s = DesignSlide::default();
+        assert!(!s.has_clock());
+        s.elements.push(e);
+        assert!(s.has_clock());
+        assert_eq!(s.plain_text(), "");
+        let json = serde_json::to_string(&s).unwrap();
+        assert_eq!(serde_json::from_str::<DesignSlide>(&json).unwrap(), s);
     }
 
     #[test]

@@ -224,7 +224,7 @@ Aufteilung auf Folien: höchstens ~350 Zeichen pro Folie, Verse werden nicht zer
 - **Ablauf-Eintrag:** `ScheduleEntry` ergänzt jedes Element um `note`, `arrangement` und `template`.
 - **ChurchTools:** nur lesend über `/api/events`, `/agenda` und `/agenda/songs`, Kopfzeile
   `Authorization: Login <Token>`, nur https, keine Weiterleitungen. Token im Klartext in `settings.json`.
-- **Eigene Folien:** `design::DesignSlide` mit Elementen (Text, Rechteck, Ellipse, Bild). Lage und Größe
+- **Eigene Folien:** `design::DesignSlide` mit Elementen (Text, Rechteck, Ellipse, Bild, Uhr). Lage und Größe
   sind Anteile der Folie, Schriftgrößen beziehen sich auf 1080 Pixel Höhe.
 - **Vorlagen:** `Settings::templates` (Name + `Theme`). Reihenfolge: Ausgabe, Element, Standard.
 - **Ebenen:** `OutputConfig::show_slide`, `show_messages`, `show_clock`; der Renderer bekommt sie als `Look`.

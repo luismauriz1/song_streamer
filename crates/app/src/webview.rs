@@ -61,7 +61,12 @@ fn slide_json(s: &SlideContent, id: String, files: &mut HashMap<String, PathBuf>
         SlideKind::Video { .. } => v["text"] = json!(format!("▶ Video: {}", s.label)),
         SlideKind::Audio { .. } => v["text"] = json!(format!("♫ Musik: {}", s.label)),
         SlideKind::Countdown { .. } => v["text"] = json!(format!("⏱ {}", s.label)),
-        SlideKind::Design(d) => v["text"] = json!(d.plain_text()),
+        SlideKind::Design(d) => {
+            v["text"] = match d.plain_text() {
+                t if t.is_empty() && d.has_clock() => json!("◷ Uhr"),
+                t => json!(t),
+            }
+        }
         SlideKind::Clock => v["text"] = json!("◷ Uhr"),
         SlideKind::Camera(device) => v["text"] = json!(format!("◉ Kamera: {device}")),
     }

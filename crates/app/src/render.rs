@@ -7,7 +7,7 @@ use egui::{
     Align, Align2, Color32, Context, FontId, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2, pos2,
     vec2,
 };
-use songstreamer_core::design::{DesignSlide, ElementKind, TextAlign};
+use songstreamer_core::design::{ClockShow, DesignSlide, ElementKind, TextAlign};
 use songstreamer_core::presentation::DisplayMode;
 use songstreamer_core::schedule::is_video_path;
 use songstreamer_core::settings::{Corner, HAlign, OutputContent, Settings, Theme, VAlign};
@@ -35,6 +35,55 @@ pub fn rgb(c: [u8; 3]) -> Color32 {
 pub fn fit_16_9(outer: Rect) -> Rect {
     let w = outer.width().min(outer.height() * 16.0 / 9.0);
     Rect::from_center_size(outer.center(), vec2(w, w * 9.0 / 16.0))
+}
+
+/// Text of a designed element: starts at the top of its frame and wraps at its width.
+/// Each part has its own size in pixels.
+fn paint_box(
+    painter: &Painter,
+    area: Rect,
+    parts: &[(String, f32)],
+    color: [u8; 3],
+    align: TextAlign,
+    shadow: bool,
+) {
+    let mut job = LayoutJob::default();
+    job.wrap.max_width = area.width();
+    job.halign = match align {
+        TextAlign::Left => Align::LEFT,
+        TextAlign::Center => Align::Center,
+        TextAlign::Right => Align::RIGHT,
+    };
+    for (text, px) in parts {
+        let px = px.max(1.0);
+        job.append(
+            text,
+            0.0,
+            TextFormat {
+                font_id: FontId::proportional(px),
+                color: rgb(color),
+                line_height: Some(px * 1.2),
+                ..Default::default()
+            },
+        );
+    }
+    let galley = painter.layout_job(job);
+    let b = galley.rect;
+    let left = match align {
+        TextAlign::Left => area.left(),
+        TextAlign::Center => area.center().x - b.width() / 2.0,
+        TextAlign::Right => area.right() - b.width(),
+    };
+    let pos = pos2(left, area.top()) - b.min.to_vec2();
+    if shadow {
+        let px = parts.first().map_or(0.0, |p| p.1);
+        painter.galley_with_override_text_color(
+            pos + Vec2::splat((px * 0.05).max(0.5)),
+            galley.clone(),
+            Color32::from_black_alpha(150),
+        );
+    }
+    painter.galley(pos, galley, rgb(color));
 }
 
 /// Current time and date, formatted once per frame.
@@ -69,6 +118,22 @@ impl ClockText {
 }
 
 impl ClockText {
+    /// The time with or without seconds, whatever the general setting is.
+    pub fn time_of_day(&self, seconds: bool) -> String {
+        let s = self.now_secs;
+        let mut t = format!("{:02}:{:02}", s / 3600, s / 60 % 60);
+        if seconds {
+            t += &format!(":{:02}", s % 60);
+        }
+        t
+    }
+
+    /// Replace the placeholders for time and date.
+    pub fn fill(&self, text: &str) -> String {
+        text.replace("{Uhrzeit}", &self.time)
+            .replace("{Datum}", &self.date)
+    }
+
     /// Remaining seconds of a countdown slide (never negative).
     pub fn countdown(&self, until: &str, minutes: u32) -> i64 {
         songstreamer_core::messages::seconds_until(until, self.now_secs)
@@ -260,8 +325,8 @@ impl Renderer<'_> {
                 if self.look.content == OutputContent::TextOnly {
                     self.paint_design(painter, rect, design, scale);
                 } else {
-                    let lines: Vec<String> =
-                        design.plain_text().lines().map(str::to_string).collect();
+                    let text = self.clock.fill(&design.plain_text());
+                    let lines: Vec<String> = text.lines().map(str::to_string).collect();
                     self.paint_lower_third(painter, rect, &lines, scale);
                 }
             }
@@ -357,43 +422,33 @@ impl Renderer<'_> {
                     align,
                     shadow,
                 } => {
-                    let text = text
-                        .replace("{Uhrzeit}", &self.clock.time)
-                        .replace("{Datum}", &self.clock.date);
-                    let mut job = LayoutJob::default();
-                    job.wrap.max_width = area.width();
-                    job.halign = match align {
-                        TextAlign::Left => Align::LEFT,
-                        TextAlign::Center => Align::Center,
-                        TextAlign::Right => Align::RIGHT,
-                    };
-                    let px = (size * scale).max(1.0);
-                    job.append(
-                        &text,
-                        0.0,
-                        TextFormat {
-                            font_id: FontId::proportional(px),
-                            color: rgb(*color),
-                            line_height: Some(px * 1.2),
-                            ..Default::default()
-                        },
+                    let text = self.clock.fill(text);
+                    paint_box(
+                        &painter,
+                        area,
+                        &[(text, size * scale)],
+                        *color,
+                        *align,
+                        *shadow,
                     );
-                    let galley = painter.layout_job(job);
-                    let b = galley.rect;
-                    let left = match align {
-                        TextAlign::Left => area.left(),
-                        TextAlign::Center => area.center().x - b.width() / 2.0,
-                        TextAlign::Right => area.right() - b.width(),
+                }
+                ElementKind::Clock {
+                    show,
+                    seconds,
+                    size,
+                    color,
+                    align,
+                    shadow,
+                } => {
+                    let px = size * scale;
+                    let time = self.clock.time_of_day(*seconds);
+                    let date = self.clock.date.clone();
+                    let parts = match show {
+                        ClockShow::Time => vec![(time, px)],
+                        ClockShow::Date => vec![(date, px)],
+                        ClockShow::Both => vec![(format!("{time}\n"), px), (date, px * 0.35)],
                     };
-                    let pos = pos2(left, area.top()) - b.min.to_vec2();
-                    if *shadow {
-                        painter.galley_with_override_text_color(
-                            pos + Vec2::splat((px * 0.05).max(0.5)),
-                            galley.clone(),
-                            Color32::from_black_alpha(150),
-                        );
-                    }
-                    painter.galley(pos, galley, rgb(*color));
+                    paint_box(&painter, area, &parts, *color, *align, *shadow);
                 }
             }
         }

@@ -2,7 +2,9 @@
 //! Slide designer: place text, shapes and pictures with the mouse.
 
 use egui::{Color32, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2, pos2, vec2};
-use songstreamer_core::design::{DesignSlide, Element, ElementKind, TextAlign, snap_axis};
+use songstreamer_core::design::{
+    ClockShow, DesignSlide, Element, ElementKind, TextAlign, snap_axis,
+};
 use songstreamer_core::schedule::ScheduleItem;
 use songstreamer_core::slides::{SlideContent, SlideKind};
 
@@ -207,6 +209,19 @@ impl SongStreamerApp {
                 },
             ));
         }
+        if ui.button("+ Uhr").clicked() {
+            d.add(Element::new(
+                [0.62, 0.06, 0.34, 0.24],
+                ElementKind::Clock {
+                    show: ClockShow::Both,
+                    seconds: false,
+                    size: 120.0,
+                    color: [255, 255, 255],
+                    align: TextAlign::Right,
+                    shadow: true,
+                },
+            ));
+        }
         if ui.button("+ Bild").clicked()
             && let Some(path) = rfd::FileDialog::new()
                 .add_filter("Bilder", &["jpg", "jpeg", "png", "bmp", "gif", "webp"])
@@ -389,6 +404,19 @@ fn design_content(s: &DesignSlide) -> SlideContent {
     }
 }
 
+/// Colour, shadow and alignment of text and clock.
+fn text_look(ui: &mut egui::Ui, color: &mut [u8; 3], align: &mut TextAlign, shadow: &mut bool) {
+    ui.horizontal(|ui| {
+        ui.color_edit_button_srgb(color);
+        ui.checkbox(shadow, "Schatten");
+    });
+    ui.horizontal(|ui| {
+        ui.selectable_value(align, TextAlign::Left, "links");
+        ui.selectable_value(align, TextAlign::Center, "mitte");
+        ui.selectable_value(align, TextAlign::Right, "rechts");
+    });
+}
+
 fn designer_properties(ui: &mut egui::Ui, d: &mut Designer) {
     let slide = &mut d.slides[d.slide];
     let n = slide.elements.len();
@@ -435,15 +463,25 @@ fn designer_properties(ui: &mut egui::Ui, d: &mut Designer) {
                         .desired_width(210.0),
                 );
                 ui.add(egui::Slider::new(size, 16.0..=400.0).text("Größe"));
-                ui.horizontal(|ui| {
-                    ui.color_edit_button_srgb(color);
-                    ui.checkbox(shadow, "Schatten");
-                });
-                ui.horizontal(|ui| {
-                    ui.selectable_value(align, TextAlign::Left, "links");
-                    ui.selectable_value(align, TextAlign::Center, "mitte");
-                    ui.selectable_value(align, TextAlign::Right, "rechts");
-                });
+                text_look(ui, color, align, shadow);
+            }
+            ElementKind::Clock {
+                show,
+                seconds,
+                size,
+                color,
+                align,
+                shadow,
+            } => {
+                ui.radio_value(show, ClockShow::Time, "Uhrzeit");
+                ui.radio_value(show, ClockShow::Date, "Datum");
+                ui.radio_value(show, ClockShow::Both, "Uhrzeit und Datum");
+                ui.add_enabled(
+                    *show != ClockShow::Date,
+                    egui::Checkbox::new(seconds, "Sekunden anzeigen"),
+                );
+                ui.add(egui::Slider::new(size, 16.0..=600.0).text("Größe"));
+                text_look(ui, color, align, shadow);
             }
             ElementKind::Rect { color, radius } => {
                 ui.color_edit_button_srgb(color);
