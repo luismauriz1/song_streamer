@@ -8,7 +8,7 @@ use egui::{Key, ViewportBuilder, ViewportCommand, ViewportId};
 use songstreamer_core::bible::scan_bibles;
 use songstreamer_core::library::Library;
 use songstreamer_core::presentation::{DisplayMode, PartKey, Presentation};
-use songstreamer_core::schedule::{Schedule, ScheduleItem, is_video_path};
+use songstreamer_core::schedule::{Schedule, ScheduleEntry, ScheduleItem, is_video_path};
 use songstreamer_core::settings::{OutputContent, Settings};
 use songstreamer_core::slides::{self, BibleCache, SlideContent, SlideKind, Sources};
 
@@ -35,6 +35,12 @@ pub struct SongStreamerApp {
     pub schedule: Schedule,
     pub schedule_path: Option<PathBuf>,
     pub schedule_dirty: bool,
+    pub history: songstreamer_core::history::History,
+    /// Put the cursor into the song search in the next frame.
+    pub focus_search: bool,
+    pub package_job: Option<std::sync::mpsc::Receiver<crate::menu_actions::PackageDone>>,
+    #[cfg(target_os = "macos")]
+    pub mac_menu: crate::menu::MacMenu,
     /// When to save the changed schedule automatically.
     autosave_at: Option<std::time::Instant>,
     /// File that was already copied to the backups since it was opened.
@@ -149,6 +155,11 @@ impl SongStreamerApp {
             schedule: Schedule::default(),
             schedule_path: None,
             schedule_dirty: false,
+            history: Default::default(),
+            focus_search: false,
+            package_job: None,
+            #[cfg(target_os = "macos")]
+            mac_menu: Default::default(),
             autosave_at: None,
             backed_up: None,
             slides: Vec::new(),
@@ -367,6 +378,13 @@ impl SongStreamerApp {
             }
             Ok("churchtools") => self.churchtools.open = true,
             Ok("about") => self.about.open = true,
+            Ok("package") => {
+                // Demo: open the package given in SONGSTREAMER_DEMO_PACKAGE.
+                if let Some(p) = std::env::var_os("SONGSTREAMER_DEMO_PACKAGE") {
+                    let ctx = self.ctx.clone();
+                    self.open_package(&ctx, p.into());
+                }
+            }
             _ => {}
         }
         if std::env::var_os("SONGSTREAMER_DEMO_STAGE").is_some() {
@@ -495,7 +513,7 @@ impl SongStreamerApp {
         self.selected = Some(item);
     }
 
-    pub fn add_item(&mut self, item: ScheduleItem) {
+    pub fn add_item(&mut self, item: impl Into<ScheduleEntry>) {
         let pos = self.selected.map_or(self.schedule.items.len(), |s| s + 1);
         self.schedule.items.insert(pos, item.into());
         if let Some(live) = self.presentation.item
@@ -549,15 +567,9 @@ impl SongStreamerApp {
         self.rebuild_slides();
     }
 
-    pub fn open_schedule(&mut self, path: &Path) {
-        self.autosave_now();
-        if self.schedule_dirty {
-            self.status =
-                "Der aktuelle Ablauf ließ sich nicht sichern. Bitte zuerst speichern.".into();
-            return;
-        }
-        self.backed_up = None;
-        let result = if path
+    /// Read a schedule file of SongStreamer or SongBeamer.
+    pub fn read_schedule(&self, path: &Path) -> Result<Schedule, String> {
+        if path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("col"))
         {
@@ -569,16 +581,27 @@ impl SongStreamerApp {
                 .map_err(|e| e.to_string())
         } else {
             Schedule::load(path).map_err(|e| e.to_string())
-        };
-        match result {
+        }
+    }
+
+    pub fn open_schedule(&mut self, path: &Path) {
+        self.autosave_now();
+        if self.schedule_dirty {
+            self.status =
+                "Der aktuelle Ablauf ließ sich nicht sichern. Bitte zuerst speichern.".into();
+            return;
+        }
+        self.backed_up = None;
+        match self.read_schedule(path) {
             Ok(s) => {
                 self.schedule = s;
+                self.history.reset(&self.schedule);
                 self.presentation = Presentation::default();
                 self.selected = None;
                 let is_own = path.extension().is_some_and(|e| e == "ssplan");
                 self.schedule_path = is_own.then(|| path.to_path_buf());
                 if is_own {
-                    self.settings.last_schedule = Some(path.to_path_buf());
+                    self.settings.remember_schedule(path);
                 }
                 self.schedule_dirty = !is_own;
                 self.status = format!("Ablaufplan geladen: {}", path.display());
@@ -606,7 +629,7 @@ impl SongStreamerApp {
                 self.schedule_dirty = false;
                 self.backed_up = Some(path.clone());
                 self.schedule_path = Some(path.clone());
-                self.settings.last_schedule = Some(path.clone());
+                self.settings.remember_schedule(&path);
                 self.save_settings();
                 self.status = format!("Gespeichert: {}", path.display());
             }
@@ -672,7 +695,7 @@ impl SongStreamerApp {
                 }
                 self.schedule_path = Some(path.clone());
                 if self.settings.last_schedule.as_ref() != Some(&path) {
-                    self.settings.last_schedule = Some(path);
+                    self.settings.remember_schedule(&path);
                     self.save_settings();
                 }
             }
@@ -1220,6 +1243,13 @@ impl eframe::App for SongStreamerApp {
         self.update_scene(&ctx);
         self.update_text_file();
         self.log_usage();
+
+        self.poll_package();
+        if !self.editing() {
+            let now = ctx.input(|i| i.time);
+            self.history.track(&self.schedule, now);
+        }
+        self.update_system_menu(&ctx);
 
         self.top_bar(ui);
         self.status_bar(ui);

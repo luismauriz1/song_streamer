@@ -243,6 +243,8 @@ pub struct Settings {
     pub bible_slide_chars: usize,
     pub custom_font: Option<PathBuf>,
     pub last_schedule: Option<PathBuf>,
+    /// Recently used schedules, newest first.
+    pub recent_schedules: Vec<PathBuf>,
     /// Remembered output window position/size (logical pixels).
     pub output_rect: Option<[f32; 4]>,
     /// Remembered stage monitor window position/size (logical pixels).
@@ -297,6 +299,7 @@ impl Default for Settings {
             bible_slide_chars: 350,
             custom_font: None,
             last_schedule: None,
+            recent_schedules: Vec::new(),
             output_rect: None,
             stage_rect: None,
             stage: StageLayout::default(),
@@ -328,6 +331,14 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// Remember the schedule for the next start and the list of recent ones.
+    pub fn remember_schedule(&mut self, path: &Path) {
+        self.last_schedule = Some(path.to_path_buf());
+        self.recent_schedules.retain(|p| p != path);
+        self.recent_schedules.insert(0, path.to_path_buf());
+        self.recent_schedules.truncate(10);
+    }
+
     pub fn songs_dir(&self) -> PathBuf {
         self.data_dir.join("Songs")
     }

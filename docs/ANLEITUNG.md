@@ -52,6 +52,10 @@ Damit der Beamer beim nächsten Mal von selbst richtig aufgeht, stell ihn einmal
 | **Mitte: Folien** | Die Folien des ausgewählten Elements. **Ein Klick schaltet live.** |
 | **Rechts: Live** | Was die Gemeinde gerade sieht (roter Rahmen), die nächste Folie, Einblendungen, Stage-Monitor |
 
+**Die Menüs** stehen auf dem Mac ganz oben in der Menüleiste des Systems, unter Windows und Linux oben im
+Fenster. „Datei“ heißt auf dem Mac „Ablage“. Einstellungen und „Über“ findest du dort im Menü
+„SongStreamer“, unter Windows und Linux in „Datei“ und „Hilfe“.
+
 Ein Element im Ablaufplan auszuwählen ändert auf dem Beamer noch nichts. Du kannst also in Ruhe
 nachsehen, was als Nächstes kommt.
 
@@ -78,12 +82,13 @@ ausgewählte** Element:
 
 | Einfügen → | Wofür |
 |---|---|
-| Bibel | Bibelstelle |
+| Lied suchen | setzt den Cursor in die Liedsuche links unten |
+| Bibelstelle | Bibeltext |
 | Text | einfache Textfolien, etwa Abkündigungen |
 | Bild, Diashow | ein Bild oder mehrere, auf Wunsch mit automatischem Wechsel |
 | Video, Musik | Filmclip oder Hintergrundmusik |
-| Überschrift | Zwischentitel zur Gliederung, die Gemeinde sieht ihn nicht |
-| PDF / PowerPoint | jede Seite wird eine Folie |
+| Notiz / Überschrift | Zwischentitel oder Hinweis im Ablauf, die Gemeinde sieht ihn nicht |
+| PDF, PowerPoint, Keynote | jede Seite wird eine Folie |
 | Kamera | Webcam oder OBS Virtual Camera |
 | Countdown | „Der Gottesdienst beginnt in 4:32“ |
 | Eigene Folien | frei gestaltete Folien, siehe [Kapitel 8](#8-eigene-folien-gestalten) |
@@ -91,6 +96,9 @@ ausgewählte** Element:
 
 **Reihenfolge ändern:** Element auswählen und unter der Liste auf ⬆ oder ⬇ klicken. Rechtsklick auf ein
 Element zeigt weitere Befehle.
+
+**Vertan?** Bearbeiten → Rückgängig (Strg/⌘ + Z) nimmt Änderungen am Ablauf zurück, auch ein gelöschtes
+Element. Was gerade live ist, bleibt dabei stehen, solange es im Ablauf vorkommt.
 
 **Notizen:** Wählst du ein Element aus, erscheint über den Folien das Feld „Notiz“, zum Beispiel für
 „Licht dimmen“. Notizen sehen nur Technik und Bühne, nie die Gemeinde.
@@ -103,9 +111,18 @@ letzte Ablauf von selbst.
 **Alter Stand gesucht?** Bevor ein geöffneter Ablauf das erste Mal geändert wird, legt SongStreamer eine
 Kopie in `Plans/Sicherungen` ab. Die letzten 30 bleiben dort und lassen sich mit „Ablauf öffnen…“ laden.
 
-**Ausdrucken:** Datei → Als PDF speichern → „Ablaufplan mit Notizen…“.
+**Ausdrucken:** Datei → Drucken → „Ablaufplan mit Notizen…“ öffnet den Plan im PDF-Programm deines Computers.
+Dort stellst du das Papier ein und druckst.
 
-**Aus SongBeamer übernehmen:** Datei → „SongBeamer-Ablauf importieren (.col)…“.
+**Früheren Ablauf wieder öffnen:** Datei → „Zuletzt benutzte Abläufe“. Mit „Anderen Ablauf anhängen…“ kommen
+die Elemente eines zweiten Ablaufs ans Ende des aktuellen.
+
+**Auf einen anderen Computer mitnehmen:** Datei → „Ablauf mit allen Dateien exportieren…“ packt den Ablauf mit
+Liedern, Bildern, Videos, Musik und Präsentationen in eine Datei (`.sspaket`). Auf dem anderen Computer
+Datei → Ablauf importieren → „SongStreamer-Paket…“ wählen. Lieder, die es dort schon gibt, bleiben unverändert.
+Bibeln und Vorlagen sind nicht im Paket.
+
+**Aus SongBeamer übernehmen:** Datei → Ablauf importieren → „Aus SongBeamer (.col)…“.
 
 ### Countdown
 
@@ -119,10 +136,10 @@ Mit „bei 0 automatisch weiter“ kommt danach von selbst das nächste Element.
 ### Lieder hineinbekommen
 
 - **Aus SongBeamer:** alle `.sng`-Dateien in den Ordner `Dokumente/SongStreamer/Songs` kopieren, dann
-  Lieder → „Liederordner neu einlesen“.
-- **Aus CCLI SongSelect:** Lieder → „🌐 SongSelect öffnen“, im Browser anmelden, Lied suchen und den
+  Datei → „Liederordner neu einlesen“.
+- **Aus CCLI SongSelect:** Datei → CCLI SongSelect → „Im Browser öffnen“, dort anmelden, Lied suchen und den
   Liedtext herunterladen. SongStreamer übernimmt die Datei von selbst aus dem Download-Ordner.
-- **ChordPro und OpenLyrics:** Lieder → „Lieder importieren…“ oder die Datei auf das Fenster ziehen.
+- **ChordPro und OpenLyrics:** Datei → „Lieder importieren…“ oder die Datei auf das Fenster ziehen.
 - **Selbst eintippen:** „+ Neues Lied“.
 
 Achte bei jedem Lied darauf, dass deine Gemeinde die nötige Lizenz hat (CCLI, VG Musikedition).
@@ -151,7 +168,9 @@ Im Ablauf wählst du dann über den Folien, welches Arrangement gilt.
 
 ## 6. Bibelstellen
 
-**Einfügen → Bibel…** wählen und die Stelle eingeben, etwa `Joh 3,16-18` oder `Psalm 23`. Lange Abschnitte werden
+Eigene Bibeln (Zefania XML) holst du mit Datei → „Bibel importieren…“ herein.
+
+**Einfügen → Bibelstelle…** wählen und die Stelle eingeben, etwa `Joh 3,16-18` oder `Psalm 23`. Lange Abschnitte werden
 automatisch auf mehrere Folien verteilt.
 
 - **Wort suchen:** Im selben Fenster findet die Suche Verse nach Wörtern.
@@ -208,7 +227,7 @@ Zum späteren Ändern das Element im Ablauf auswählen und auf „Bearbeiten“ 
 
 ## 9. Aussehen und Vorlagen
 
-Extras → Einstellungen → **Darstellung**: Hintergrund, Farben, Schriftgröße, Ausrichtung, Rand, Kontur,
+Datei → Einstellungen → **Darstellung**: Hintergrund, Farben, Schriftgröße, Ausrichtung, Rand, Kontur,
 Schatten, Logo. Zu langer Text wird automatisch verkleinert.
 
 **Vorlagen** sind weitere Darstellungen mit eigenem Namen, etwa „Predigt“ mit hellem Hintergrund und
@@ -232,7 +251,7 @@ Rechts unter „Einblendung“:
 
 Du kannst auch frei tippen. Mit dem Haken **Lauftext** läuft die Meldung von rechts nach links.
 
-Eigene Vorlagen legst du unter Extras → Einstellungen → Einblendungen an, eine je Zeile. Was in
+Eigene Vorlagen legst du unter Datei → Einstellungen → Einblendungen an, eine je Zeile. Was in
 geschweiften Klammern steht, wird beim Einblenden abgefragt. Dort stellst du auch ein, nach wie vielen
 Sekunden Meldungen von selbst verschwinden.
 
@@ -293,13 +312,13 @@ Notizen und Akkorde. Was zu sehen ist, wählst du rechts unter „Stage-Monitor�
   `[G]Amazing [C]grace`. Die Gemeinde sieht keine Akkorde.
 - **Transponieren:** Lied im Ablauf auswählen und über den Folien mit **−** und **+** um Halbtöne
   verschieben.
-- **Liedblätter drucken:** Datei → Als PDF speichern → „Liedblätter mit Akkorden…“ oder „nur Text…“.
+- **Liedblätter drucken:** Datei → Drucken → „Liedblätter mit Akkorden…“ oder „nur Text…“.
 
 ## 13. Handy und Tablet
 
 Wer vorne spricht, kann die Folien auf dem Handy sehen und auf Wunsch selbst weiterschalten.
 
-1. Extras → Einstellungen → Livestream & Fernsteuerung → **Referentenansicht** einschalten.
+1. Datei → Einstellungen → Livestream & Fernsteuerung → **Referentenansicht** einschalten.
 2. Ein **Passwort** festlegen.
 3. Den QR-Code mit dem Handy scannen oder die Adresse eintippen. Das Handy muss im selben WLAN sein.
 
@@ -311,7 +330,7 @@ Referentenansicht nur in eurem eigenen WLAN, denn die Verbindung ist nicht versc
 
 ## 14. Ablauf aus ChurchTools
 
-1. Datei → „Ablauf aus ChurchTools…“
+1. Datei → Ablauf importieren → „Aus ChurchTools…“
 2. Adresse eurer Gemeinde und deinen **Login-Token** eintragen. Du findest ihn in ChurchTools bei deiner
    Person unter „Berechtigungen“.
 3. „Veranstaltungen laden“ und den Gottesdienst anklicken.
@@ -350,7 +369,7 @@ Program Change 0 bis 99 springt zu Folie 1 bis 100.
 
 ## 16. Liedbericht
 
-SongStreamer merkt sich, welche Lieder an welchem Tag gezeigt wurden. **Extras → Liedbericht** speichert
+SongStreamer merkt sich, welche Lieder an welchem Tag gezeigt wurden. **Datei → Liedbericht** speichert
 ein Quartal als Tabelle für die Meldung an CCLI und VG Musikedition. Gemeldet wird nichts automatisch.
 
 ## 17. Tastenkürzel
@@ -371,6 +390,14 @@ ein Quartal als Tabelle für die Meldung an CCLI und VG Musikedition. Gemeldet w
 | P | Video oder Musik anhalten, fortsetzen |
 | Esc | alles normal |
 | F11 oder Doppelklick | Vollbild |
+| Strg/⌘ + Z, Umschalt + Strg/⌘ + Z | Änderung am Ablauf rückgängig machen, wiederholen |
+| Strg/⌘ + F | Lied suchen |
+| Strg/⌘ + B | Bibelstelle einfügen |
+| Strg/⌘ + N | neues Lied |
+| Strg/⌘ + O, S | Ablauf öffnen, speichern |
+| Strg/⌘ + E, D | Element bearbeiten, duplizieren |
+| Strg/⌘ + P | Ablaufplan drucken |
+| Strg/⌘ + , | Einstellungen |
 
 ## 18. Wenn etwas nicht klappt
 
@@ -382,7 +409,7 @@ ein Quartal als Tabelle für die Meldung an CCLI und VG Musikedition. Gemeldet w
 | **Tasten reagieren nicht** | Der Cursor steht in einem Textfeld. In einen leeren Bereich klicken. |
 | **Video bleibt schwarz oder „nicht lesbar“** | FFmpeg fehlt, siehe [Kapitel 7](#7-videos-musik-und-bilder). |
 | **Kein Ton** | Standard-Tonausgabe des Computers und „ohne Ton“ beim Video prüfen. |
-| **Ein Lied fehlt in der Liste** | Lieder → „Liederordner neu einlesen“. Die Statuszeile unten nennt fehlerhafte Dateien. |
+| **Ein Lied fehlt in der Liste** | Datei → „Liederordner neu einlesen“. Die Statuszeile unten nennt fehlerhafte Dateien. |
 | **Das Handy findet die Seite nicht** | Gleiches WLAN? Gastnetze trennen Geräte oft voneinander. Firewall-Abfrage bestätigt? |
 | **Mac: „Entwickler nicht verifiziert“** | Systemeinstellungen → Datenschutz & Sicherheit → „Trotzdem öffnen“. |
 
@@ -393,9 +420,9 @@ für alle Daten und Einstellungen.
 
 ## 19. Version und Updates
 
-**Über** in der Menüleiste zeigt die installierte Version und den Link zum Projekt auf GitHub.
+**Über** in der Menüleiste (auf dem Mac: SongStreamer → „Über SongStreamer…“) zeigt die installierte Version und den Link zum Projekt auf GitHub.
 
-- Beim Start fragt SongStreamer bei GitHub nach der neuesten Version. Gibt es eine, steht in der Menüleiste
+- Beim Start fragt SongStreamer bei GitHub nach der neuesten Version. Gibt es eine, steht oben im Fenster
   „Über (Update verfügbar)“. Das Programm unterbricht dich dafür nicht und lädt nichts von selbst herunter.
 - **Nach Updates suchen** prüft sofort.
 - **Herunterladen** holt die passende Datei für deinen Computer im Browser. Danach SongStreamer beenden, die

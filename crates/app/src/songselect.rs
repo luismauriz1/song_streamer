@@ -50,10 +50,6 @@ impl Default for DownloadWatch {
 }
 
 impl DownloadWatch {
-    pub fn dir(&self) -> Option<&Path> {
-        self.dir.as_deref()
-    }
-
     /// New, complete SongSelect files since the last call.
     fn poll(&mut self) -> Vec<PathBuf> {
         if self.last_poll.is_some_and(|t| t.elapsed() < POLL_EVERY) {
@@ -242,7 +238,7 @@ impl SongStreamerApp {
         self.status = if self.settings.songselect_watch {
             "SongSelect geöffnet – dort „Herunterladen → Liedtext“ wählen, das Lied wird automatisch importiert.".into()
         } else {
-            "SongSelect geöffnet – heruntergeladene Datei über Lieder → Importieren einlesen."
+            "SongSelect geöffnet – heruntergeladene Datei über das Menü „Lieder importieren…“ einlesen."
                 .into()
         };
     }

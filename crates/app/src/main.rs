@@ -13,6 +13,8 @@ mod docs;
 mod extras;
 mod fonts;
 mod media;
+mod menu;
+mod menu_actions;
 mod monitors;
 mod ndi;
 mod offscreen;

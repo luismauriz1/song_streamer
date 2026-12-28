@@ -31,7 +31,7 @@ cargo test --workspace                  # Tests des Kerns
 
 Beim ersten Start wird `~/Documents/SongStreamer/` mit den Unterordnern `Songs`, `Bibles`,
 `Backgrounds` und `Plans` angelegt. Dorthin kommen drei Beispiellieder und eine kleine Demo-Bibel.
-Eigene Lieder: vorhandene `.sng`-Dateien in `Songs` kopieren oder „Lieder → SongBeamer-Lieder importieren“
+Eigene Lieder: vorhandene `.sng`-Dateien in `Songs` kopieren oder „Datei → Lieder importieren…“
 wählen. Bibeln: Zefania-XML-Dateien in `Bibles` legen.
 
 Für Videos wird zusätzlich [FFmpeg](https://ffmpeg.org) gebraucht (Mac `brew install ffmpeg`, Windows
@@ -62,7 +62,7 @@ nicht mitgeliefert.
 
 - **Uhr:** „◷ Uhr“ (Taste U) blendet Uhrzeit und Datum in einer Ecke des Beamerbilds ein. „Einfügen → Uhr“ fügt
   eine bildschirmfüllende Uhr in den Ablauf ein, z. B. vor Gottesdienstbeginn. Position, Größe, Datum und
-  Sekunden stellst du unter Extras → Einstellungen → Uhr ein.
+  Sekunden stellst du unter Datei → Einstellungen → Uhr ein.
 - **PDF / PowerPoint:** „Einfügen → PDF / PowerPoint“ nimmt PDF, `.pptx`/`.ppt`/`.pps(x)`, Keynote (`.key`) und
   Impress (`.odp`) auf. Jede Seite wird eine Folie. PDFs rendert SongStreamer selbst. Präsentationen werden
   zuerst in PDF umgewandelt: mit LibreOffice, falls installiert, auf dem Mac sonst mit Keynote oder
@@ -75,7 +75,7 @@ nicht mitgeliefert.
 
 ### Mehrere Ausgaben und NDI®
 
-Unter **Extras → Einstellungen → Ausgaben** lassen sich beliebig viele Ausgaben anlegen:
+Unter **Datei → Einstellungen → Ausgaben** lassen sich beliebig viele Ausgaben anlegen:
 Fenster (Beamer, Fernseher, zweiter Beamer) und **NDI-Quellen** für OBS Studio, vMix oder
 Videomischer. Jede Ausgabe hat einen Inhalt – *Alles (wie Beamer)*, *Nur Text, transparent*
 (zum Einblenden über ein Kamerabild) oder *Bauchbinde unten*; bei *Alles* wahlweise
@@ -91,7 +91,7 @@ installiert ist. NDI® ist eine eingetragene Marke der Vizrt NDI AB.
 
 ### Referentenansicht auf Handy oder Tablet
 
-Unter **Extras → Einstellungen → Livestream & Fernsteuerung → Referentenansicht** einschalten,
+Unter **Datei → Einstellungen → Livestream & Fernsteuerung → Referentenansicht** einschalten,
 Passwort festlegen und die angezeigte Adresse (oder den QR-Code) auf dem Handy im selben WLAN
 öffnen. Die Seite zeigt Uhr, Countdown, Bühnen-Nachrichten, aktuelle und nächste Folie und den
 Ablauf. Wenn „Darf steuern“ an ist, kann der Referent weiterschalten, jede Folie des Ablaufs
@@ -100,16 +100,16 @@ Live-Element in den Ablauf eingefügt und in `Backgrounds/Handy` gespeichert).
 
 ### Lieder aus CCLI SongSelect
 
-**Lieder → 🌐 SongSelect öffnen** öffnet songselect.ccli.com im Browser. Dort mit dem CCLI-Konto
+**Datei → CCLI SongSelect → Im Browser öffnen** öffnet songselect.ccli.com im Browser. Dort mit dem CCLI-Konto
 anmelden, Lied suchen und **Herunterladen → Liedtext** (Textdatei) oder das SongSelect-Format (`.usr`)
-wählen. Solange **„SongSelect-Downloads automatisch importieren“** an ist (Menü Lieder), übernimmt
+wählen. Solange **„SongSelect-Downloads automatisch importieren“** an ist (Datei → CCLI SongSelect), übernimmt
 SongStreamer die Datei aus dem Download-Ordner von selbst: Titel, Autoren, Copyright und
 CCLI-Liednummer, Strophen/Refrain/Bridge (als „Vers“, „Refrain“, „Bridge“), lange Teile auf Folien
 mit höchstens vier Zeilen verteilt. Das Lied wird als `.sng` im Liederordner gespeichert und taucht
 damit auch im Liedbericht mit seiner CCLI-Nummer auf. Ist ein Lied mit derselben CCLI-Nummer schon
 da, wird keine Kopie angelegt. Optional kommt das Lied gleich in den Ablauf.
 
-Andere Wege: **Lieder → Lieder importieren…** (`.sng`, `.txt`, `.usr`) oder die Datei einfach auf das
+Andere Wege: **Datei → Lieder importieren…** (`.sng`, `.txt`, `.usr`) oder die Datei einfach auf das
 Fenster ziehen – dann kommt sie auch gleich in den Ablauf. Der Download-Ordner wird nur auf neue
 Dateien seit dem Programmstart geprüft, andere Textdateien werden ignoriert.
 
@@ -125,7 +125,7 @@ nur für offizielle CCLI-Partner über deren Schnittstelle; ohne diese bleibt es
 - **MIDI** (alle Eingänge): Note 60 weiter, 59 zurück, 62/57 nächstes/voriges Element,
   64 Schwarz, 65 Text aus, 67 Logo, 69 normal, 71 Uhr, 72 Refrain; Program Change 0–99 = Folie 1–100.
 - **Liedbericht:** gezeigte Lieder werden einmal pro Tag protokolliert
-  (`Reports/Liednutzung.csv`). **Extras → Liedbericht** speichert ein Quartal als Tabelle
+  (`Reports/Liednutzung.csv`). **Datei → Liedbericht** speichert ein Quartal als Tabelle
   für die CCLI-Meldung und die VG Musikedition.
 - **Bibel:** Volltextsuche über Wörter und eine zweite Übersetzung parallel unter dem Text.
 - **Diashow:** mehrere Bilder als ein Element, auf Wunsch automatisch weiter (in Schleife).
@@ -148,7 +148,7 @@ crates/app    egui-Oberfläche: Panels, Dialoge, Renderer, Beamerfenster
 assets/       Beispiellieder und Demo-Bibel (werden beim ersten Start kopiert)
 ```
 
-## Stand (Version 3.4.0)
+## Stand (Version 3.5.0)
 
 - **0.1:** Liederdatenbank mit Volltextsuche und Editor, Ablaufplan, `.col`-Import, Live-Steuerung,
   Beamerfenster, zweisprachige Lieder, Zefania-Bibeln, Einblendungen
@@ -164,6 +164,7 @@ assets/       Beispiellieder und Demo-Bibel (werden beim ersten Start kopiert)
 - **3.2:** Uhr als Element im Folien-Designer
 - **3.3:** Fenster „Über“ mit Version, Projektseite und Update-Suche
 - **3.4:** Ausgaben als Webseite (Beamerbild, Stage-Monitor) für Fernseher, Tablets und OBS
+- **3.5:** Neue Menüs (auf dem Mac in der Systemleiste), Rückgängig, Drucken, Ablauf als Paket mit allen Dateien
 
 Noch offen: Planning Center, XPS, Liedimport aus PowerPoint, gemeinsame Liederdatenbank im Netzwerk,
 Suche in SongSelect direkt im Programm und automatische CCLI-Meldung (beides nur als CCLI-Partner).
@@ -217,7 +218,7 @@ Mac-App und stellt alle Dateien unter
 [Releases](https://github.com/luismauriz1/song_streamer/releases) bereit:
 
 ```sh
-git tag -a v3.4.0 -m "Was ist neu" && git push origin main v3.4.0
+git tag -a v3.5.0 -m "Was ist neu" && git push origin main v3.5.0
 ```
 
 Dafür braucht Jenkins einmalig:

@@ -13,7 +13,6 @@ use crate::render::{fit_16_9, tile_border};
 use crate::ui::dialogs::{BibleDialog, CameraDialog, SongEditor, TextDialog};
 use songstreamer_core::documents::{DOCUMENT_EXTENSIONS, is_document_path};
 
-const MANUAL_URL: &str = "https://github.com/luismauriz1/song_streamer/blob/main/docs/ANLEITUNG.md";
 const LIVE_RED: Color32 = Color32::from_rgb(220, 50, 50);
 const UPDATE_GREEN: Color32 = Color32::from_rgb(110, 200, 130);
 
@@ -30,128 +29,12 @@ impl SongStreamerApp {
 
     pub fn top_bar(&mut self, ui: &mut egui::Ui) {
         Panel::top("top_bar").show(ui, |ui| {
-            egui::MenuBar::new().ui(ui, |ui| {
-                ui.menu_button("Datei", |ui| self.file_menu(ui));
-                ui.menu_button("Einfügen", |ui| self.insert_menu(ui));
-                ui.menu_button("Lieder", |ui| {
-                    if ui.button("Neues Lied…").clicked() {
-                        self.editor = Some(SongEditor::new_song());
-                    }
-                    if ui
-                        .button("Lieder importieren (SongBeamer, SongSelect, ChordPro, OpenLyrics)…")
-                        .clicked()
-                    {
-                        self.import_songs_dialog();
-                    }
-                    ui.separator();
-                    if ui
-                        .button("🌐 SongSelect öffnen")
-                        .on_hover_text(
-                            "Öffnet songselect.ccli.com im Browser. Dort mit dem CCLI-Konto anmelden, \
-                             Lied suchen und den Liedtext herunterladen.",
-                        )
-                        .clicked()
-                    {
-                        let ctx = ui.ctx().clone();
-                        self.open_songselect(&ctx);
-                    }
-                    let watched = self
-                        .download_watch
-                        .dir()
-                        .map_or("kein Download-Ordner gefunden".into(), |d| {
-                            format!("Beobachtet: {}", d.display())
-                        });
-                    ui.checkbox(
-                        &mut self.settings.songselect_watch,
-                        "SongSelect-Downloads automatisch importieren",
-                    )
-                    .on_hover_text(watched);
-                    ui.add_enabled(
-                        self.settings.songselect_watch,
-                        egui::Checkbox::new(
-                            &mut self.settings.songselect_add_to_schedule,
-                            "… und gleich zum Ablauf hinzufügen",
-                        ),
-                    );
-                    ui.separator();
-                    if ui.button("Liederordner neu einlesen").clicked() {
-                        self.rescan();
-                    }
+            if !Self::system_menu() {
+                egui::MenuBar::new().ui(ui, |ui| {
+                    self.window_menus(ui);
+                    self.about_button(ui);
                 });
-                ui.menu_button("Ausgabe", |ui| {
-                    self.sync_outputs();
-                    for i in 0..self.settings.outputs.len() {
-                        let cfg = &self.settings.outputs[i];
-                        let label = format!(
-                            "{} {}",
-                            match cfg.kind {
-                                OutputKind::Window => "📺",
-                                OutputKind::Ndi => "📡",
-                                OutputKind::Web => "🌐",
-                            },
-                            cfg.name
-                        );
-                        let mut open = self.outputs[i].open;
-                        if ui.checkbox(&mut open, label).changed() {
-                            self.set_output_open(i, open);
-                        }
-                    }
-                    ui.separator();
-                    if ui.button("Alle Ausgaben an").clicked() {
-                        self.set_all_outputs(true);
-                    }
-                    if ui.button("Alle Ausgaben aus").clicked() {
-                        self.set_all_outputs(false);
-                    }
-                    if ui.button("Vollbild an/aus (F11)").clicked() {
-                        self.toggle_fullscreen();
-                    }
-                    ui.separator();
-                    if ui.button("Ausgaben einrichten…").clicked() {
-                        self.monitors = crate::monitors::list();
-                        self.settings_open = true;
-                        self.settings_tab_outputs = true;
-                    }
-                });
-                ui.menu_button("Extras", |ui| {
-                    if ui.button("Einstellungen…").clicked() {
-                        self.settings_open = true;
-                    }
-                    if ui
-                        .button("📖 Anleitung öffnen")
-                        .on_hover_text("Öffnet die Bedienungsanleitung im Browser")
-                        .clicked()
-                    {
-                        ui.ctx().open_url(egui::OpenUrl::new_tab(MANUAL_URL));
-                    }
-                    if ui.button("Tastenkürzel…").clicked() {
-                        self.help_open = true;
-                    }
-                    if ui.button("Liedbericht (CCLI / VG Musikedition)…").clicked() {
-                        use chrono::Datelike;
-                        let now = chrono::Local::now();
-                        // Default: the quarter that just ended.
-                        let q = (now.month0() / 3) as u8;
-                        self.report = Some(if q == 0 {
-                            (now.year() - 1, 4)
-                        } else {
-                            (now.year(), q)
-                        });
-                    }
-                });
-                let about = if self.about.update_available() {
-                    RichText::new("Über (Update verfügbar)").color(UPDATE_GREEN)
-                } else {
-                    RichText::new("Über")
-                };
-                if ui
-                    .button(about)
-                    .on_hover_text("Version, Projektseite und Updates")
-                    .clicked()
-                {
-                    self.about.open = true;
-                }
-            });
+            }
             ui.add_space(2.0);
             ui.horizontal(|ui| {
                 let any_open = self.any_output_open();
@@ -206,6 +89,9 @@ impl SongStreamerApp {
                         DisplayMode::Normal => ("bereit", Color32::GRAY),
                     };
                     ui.label(RichText::new(text).strong().color(color).size(16.0));
+                    if Self::system_menu() && self.about.update_available() {
+                        self.about_button(ui);
+                    }
                 });
             });
             ui.add_space(2.0);
@@ -236,156 +122,18 @@ impl SongStreamerApp {
         }
     }
 
-    /// Menu "Einfügen": new items go behind the selected one.
-    fn insert_menu(&mut self, ui: &mut egui::Ui) {
-        if ui.button("Bibel…").clicked() {
-            self.bible_dialog = Some(BibleDialog::new(self.settings.bible.clone()));
-        }
-        if ui.button("Text…").clicked() {
-            self.text_dialog = Some(TextDialog::new(false));
-        }
-        if ui.button("Bild…").clicked() {
-            self.pick_image();
-        }
+    fn about_button(&mut self, ui: &mut egui::Ui) {
+        let label = if self.about.update_available() {
+            RichText::new("Über (Update verfügbar)").color(UPDATE_GREEN)
+        } else {
+            RichText::new("Über")
+        };
         if ui
-            .button("Diashow…")
-            .on_hover_text("Mehrere Bilder als ein Element, auf Wunsch automatisch weiterschalten")
-            .clicked()
-            && let Some(paths) = self.pick_image_paths()
-        {
-            let title = format!("Diashow ({} Bilder)", paths.len());
-            self.add_item(ScheduleItem::Slideshow {
-                paths,
-                title,
-                seconds: 0,
-            });
-        }
-        ui.separator();
-        if ui
-            .button("Video…")
-            .on_hover_text("Videodatei; läuft, sobald sie live ist")
-            .clicked()
-            && let Some(path) = pick_file("Videos", VIDEO_EXTENSIONS)
-        {
-            let title = file_title(&path);
-            self.add_item(ScheduleItem::Video {
-                path,
-                title,
-                looped: false,
-                muted: false,
-                auto_next: false,
-            });
-        }
-        if ui
-                .button("Musik…")
-                .on_hover_text("Musikdatei; startet, sobald sie live ist, und läuft beim Weiterschalten im Hintergrund weiter")
-                .clicked()
-                && let Some(path) = pick_file("Musik", AUDIO_EXTENSIONS)
-            {
-                let title = file_title(&path);
-                self.add_item(ScheduleItem::Audio { path, title, looped: false });
-            }
-        ui.separator();
-        if ui.button("Überschrift…").clicked() {
-            self.text_dialog = Some(TextDialog::new(true));
-        }
-        if ui
-            .button("PDF / PowerPoint…")
-            .on_hover_text(
-                "PDF, PowerPoint (.pptx/.ppt), Keynote oder Impress – jede Seite wird eine Folie",
-            )
-            .clicked()
-            && let Some(path) = self.pick_document_path()
-        {
-            let title = file_title(&path);
-            self.add_item(ScheduleItem::Document { path, title });
-        }
-        if ui
-            .button("Kamera…")
-            .on_hover_text("Webcam, Capture-Karte oder OBS Virtual Camera")
+            .button(label)
+            .on_hover_text("Version, Projektseite und Updates")
             .clicked()
         {
-            self.camera_dialog = Some(CameraDialog::new(&mut self.cameras));
-        }
-        if ui
-            .button("Countdown…")
-            .on_hover_text("Zählt für die Gemeinde herunter, z. B. bis zum Beginn")
-            .clicked()
-        {
-            self.countdown_dialog = Some(Default::default());
-        }
-        if ui
-            .button("Eigene Folien…")
-            .on_hover_text("Folien frei gestalten: Text, Formen und Bilder")
-            .clicked()
-        {
-            self.designer = Some(crate::ui::designer::Designer::new());
-        }
-        if ui
-            .button("Uhr")
-            .on_hover_text("Große Uhr mit Datum, z. B. vor Gottesdienstbeginn")
-            .clicked()
-        {
-            self.add_item(ScheduleItem::Clock {
-                title: "Uhr".into(),
-            });
-        }
-    }
-
-    fn file_menu(&mut self, ui: &mut egui::Ui) {
-        if ui.button("Neuer Ablauf").clicked() {
-            self.autosave_now();
-            if self.schedule_dirty {
-                self.confirm_new = true;
-            } else {
-                self.new_schedule();
-            }
-        }
-        if ui.button("Ablauf öffnen…").clicked()
-            && let Some(p) = rfd::FileDialog::new()
-                .add_filter("Ablaufplan", &["ssplan", "col"])
-                .set_directory(self.settings.plans_dir())
-                .pick_file()
-        {
-            self.open_schedule(&p);
-        }
-        if ui.button("Ablauf aus ChurchTools…").clicked() {
-            self.churchtools.open = true;
-        }
-        if ui.button("Ablauf speichern").clicked() {
-            self.save_schedule(None);
-        }
-        if ui.button("Ablauf speichern unter…").clicked()
-            && let Some(p) = rfd::FileDialog::new()
-                .add_filter("SongStreamer-Ablauf", &["ssplan"])
-                .set_directory(self.settings.plans_dir())
-                .set_file_name("Gottesdienst.ssplan")
-                .save_file()
-        {
-            self.save_schedule(Some(p));
-        }
-        if ui.button("SongBeamer-Ablauf importieren (.col)…").clicked()
-            && let Some(p) = rfd::FileDialog::new()
-                .add_filter("SongBeamer-Ablauf", &["col"])
-                .pick_file()
-        {
-            self.open_schedule(&p);
-        }
-        ui.separator();
-        ui.menu_button("Als PDF speichern", |ui| {
-            if ui.button("Ablaufplan mit Notizen…").clicked() {
-                self.export_schedule_pdf();
-            }
-            if ui.button("Liedblätter mit Akkorden…").clicked() {
-                self.export_songs_pdf(true);
-            }
-            if ui.button("Liedblätter nur Text…").clicked() {
-                self.export_songs_pdf(false);
-            }
-        });
-        ui.separator();
-        if ui.button("Beenden").clicked() {
-            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+            self.about.open = true;
         }
     }
 
@@ -396,6 +144,7 @@ impl SongStreamerApp {
         self.settings.last_schedule = None;
         self.presentation = Default::default();
         self.selected = None;
+        self.history.reset(&self.schedule);
         self.rebuild_slides();
     }
 
@@ -664,7 +413,7 @@ impl SongStreamerApp {
                 });
             }
             Some(ScheduleItem::Clock { .. }) => {
-                self.status = "Uhr-Darstellung: Extras → Einstellungen → Uhr".into();
+                self.status = "Uhr-Darstellung: Einstellungen → Uhr".into();
             }
             Some(ScheduleItem::Image { .. }) => {
                 if let Some(path) = self.pick_image_path() {
@@ -681,7 +430,7 @@ impl SongStreamerApp {
         }
     }
 
-    fn pick_document_path(&self) -> Option<std::path::PathBuf> {
+    pub fn pick_document_path(&self) -> Option<std::path::PathBuf> {
         rfd::FileDialog::new()
             .add_filter("PDF und Präsentationen", DOCUMENT_EXTENSIONS)
             .pick_file()
@@ -696,7 +445,7 @@ impl SongStreamerApp {
             .filter(|p| is_image_path(p))
     }
 
-    fn pick_image_paths(&self) -> Option<Vec<std::path::PathBuf>> {
+    pub fn pick_image_paths(&self) -> Option<Vec<std::path::PathBuf>> {
         let mut paths: Vec<_> = rfd::FileDialog::new()
             .add_filter("Bilder", &["jpg", "jpeg", "png", "bmp", "gif", "webp"])
             .set_directory(self.settings.backgrounds_dir())
@@ -708,7 +457,7 @@ impl SongStreamerApp {
         (!paths.is_empty()).then_some(paths)
     }
 
-    fn pick_image(&mut self) {
+    pub fn pick_image(&mut self) {
         if let Some(path) = self.pick_image_path() {
             let title = path
                 .file_name()
@@ -728,11 +477,14 @@ impl SongStreamerApp {
                 }
             });
         });
-        ui.add(
+        let search = ui.add(
             egui::TextEdit::singleline(&mut self.search)
                 .hint_text("🔍 Titel oder Text suchen…")
                 .desired_width(f32::INFINITY),
         );
+        if std::mem::take(&mut self.focus_search) {
+            search.request_focus();
+        }
         let hits = self.library.search(&self.search);
         ui.weak(format!(
             "{} von {} Liedern",
@@ -1279,7 +1031,8 @@ impl SongStreamerApp {
         }
     }
 
-    fn export_songs_pdf(&mut self, with_chords: bool) {
+    /// Song sheets of the schedule; none if it has no songs.
+    pub fn songs_pdf(&mut self, with_chords: bool) -> Option<Vec<u8>> {
         let mut seen = Vec::new();
         let songs: Vec<_> = self
             .schedule
@@ -1295,23 +1048,26 @@ impl SongStreamerApp {
             .collect();
         if songs.is_empty() {
             self.status = "Im Ablauf ist noch kein Lied.".into();
-            return;
+            return None;
         }
-        let pdf =
-            songstreamer_core::sheets::songs_pdf(&songs, self.settings.main_language, with_chords);
-        self.save_pdf("Liedblätter.pdf", &pdf);
+        Some(songstreamer_core::sheets::songs_pdf(
+            &songs,
+            self.settings.main_language,
+            with_chords,
+        ))
     }
 
-    fn export_schedule_pdf(&mut self) {
+    /// File name and PDF of the running order.
+    pub fn schedule_pdf(&self) -> (String, Vec<u8>) {
         let title = self
             .schedule_path
             .as_ref()
             .map_or("Ablaufplan".into(), |p| file_title(p));
         let pdf = songstreamer_core::sheets::schedule_pdf(&title, &self.schedule.items);
-        self.save_pdf(&format!("{title}.pdf"), &pdf);
+        (format!("{title}.pdf"), pdf)
     }
 
-    fn save_pdf(&mut self, name: &str, data: &[u8]) {
+    pub fn save_pdf(&mut self, name: &str, data: &[u8]) {
         if let Some(path) = rfd::FileDialog::new()
             .add_filter("PDF", &["pdf"])
             .set_directory(self.settings.plans_dir())
@@ -1576,13 +1332,13 @@ impl SongStreamerApp {
     }
 }
 
-fn pick_file(name: &str, extensions: &[&str]) -> Option<std::path::PathBuf> {
+pub fn pick_file(name: &str, extensions: &[&str]) -> Option<std::path::PathBuf> {
     rfd::FileDialog::new()
         .add_filter(name, extensions)
         .pick_file()
 }
 
-fn file_title(path: &std::path::Path) -> String {
+pub fn file_title(path: &std::path::Path) -> String {
     path.file_stem()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default()

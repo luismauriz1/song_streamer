@@ -248,6 +248,8 @@ Aufteilung auf Folien: höchstens ~350 Zeichen pro Folie, Verse werden nicht zer
 
 ## 6. Benutzeroberfläche
 
+- Menüs: einmal beschrieben in `menu.rs`, ausgeführt in `menu_actions.rs`. Auf dem Mac stehen sie in der
+  Systemleiste (Crate `muda`), sonst im Fenster. `SONGSTREAMER_MENU=window` zeigt die Fensterfassung auch dort
 - Oben: Menüleiste + Live-Werkzeugleiste (Ausgabe an/aus, Vollbild, Schwarz, Text aus, Logo)
 - Links: Ablaufplan (oben), Liedersuche (unten)
 - Mitte: Folien des gewählten Elements als Kacheln. Klick = live. Die Live-Folie ist rot umrandet.
