@@ -24,6 +24,7 @@ pub mod song;
 pub mod songselect;
 pub mod update;
 pub mod usage;
+pub mod webpage;
 
 use std::path::PathBuf;
 

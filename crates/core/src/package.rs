@@ -48,6 +48,7 @@ fn for_each_path(schedule: &mut Schedule, mut f: impl FnMut(&mut PathBuf, bool))
             | ScheduleItem::Header { .. }
             | ScheduleItem::Clock { .. }
             | ScheduleItem::Camera { .. }
+            | ScheduleItem::Web { .. }
             | ScheduleItem::Countdown { .. } => {}
         }
     }

@@ -59,6 +59,7 @@ pub enum Action {
     InsertMusic,
     InsertDocument,
     InsertCamera,
+    InsertWeb,
     InsertCountdown,
     InsertDesign,
     InsertClock,
@@ -322,6 +323,9 @@ pub fn build(s: &State) -> Vec<(&'static str, Vec<Entry>)> {
         item("Video…", Action::InsertVideo).when(free).into(),
         item("Musik…", Action::InsertMusic).when(free).into(),
         item("Kamera…", Action::InsertCamera).when(free).into(),
+        item("Internetseite / YouTube…", Action::InsertWeb)
+            .when(free)
+            .into(),
         Sep,
         item("PDF, PowerPoint, Keynote…", Action::InsertDocument)
             .when(free)
@@ -449,6 +453,7 @@ impl SongStreamerApp {
             || self.bible_dialog.is_some()
             || self.text_dialog.is_some()
             || self.camera_dialog.is_some()
+            || self.web_dialog.is_some()
             || self.countdown_dialog.is_some()
     }
 

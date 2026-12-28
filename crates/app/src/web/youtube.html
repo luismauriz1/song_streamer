@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Video</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  iframe { width: 100%; height: 100%; border: 0; }
+  .ended iframe { visibility: hidden; }
+</style>
+<body>
+<script>
+  // Embedded player of YouTube, operated with its message interface.
+  const q = new URLSearchParams(location.search);
+  const p = new URLSearchParams({
+    enablejsapi: 1, rel: 0, playsinline: 1, origin: location.origin,
+  });
+  if (parseInt(q.get('t'))) p.set('start', parseInt(q.get('t')));
+  const player = 'https://www.youtube-nocookie.com';
+  const f = document.createElement('iframe');
+  f.allow = 'autoplay; encrypted-media; fullscreen';
+  f.src = `${player}/embed/${encodeURIComponent(q.get('v'))}?${p}`;
+  document.body.append(f);
+  let state = -1;
+  const send = m => f.contentWindow.postMessage(JSON.stringify(m), player);
+  const command = func => send({ event: 'command', func, args: [] });
+  f.onload = () => send({ event: 'listening', id: 1 });
+  addEventListener('message', e => {
+    if (e.origin !== player) return;
+    let m;
+    try { m = JSON.parse(e.data); } catch { return; }
+    const s = m.event === 'onStateChange' ? m.info : m.info?.playerState;
+    if (typeof s !== 'number') return;
+    state = s;
+    // At the end YouTube suggests other videos: show black instead.
+    document.body.classList.toggle('ended', s === 0);
+  });
+  window.ssPlaying = () => state === 1 || state === 3;
+  window.ssPlay = () => { if (!ssPlaying() && state !== 0) command('playVideo'); };
+  window.ssPause = () => command('pauseVideo');
+  window.ssToggle = () => command(ssPlaying() ? 'pauseVideo' : 'playVideo');
+</script>

@@ -6,6 +6,7 @@
 mod about;
 mod app;
 mod assets;
+mod browser;
 mod camera;
 mod churchtools;
 mod devshot;

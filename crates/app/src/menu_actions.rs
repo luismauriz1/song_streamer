@@ -192,6 +192,7 @@ impl SongStreamerApp {
             Action::InsertCamera => {
                 self.camera_dialog = Some(CameraDialog::new(&mut self.cameras));
             }
+            Action::InsertWeb => self.web_dialog = Some(Default::default()),
             Action::InsertCountdown => self.countdown_dialog = Some(Default::default()),
             Action::InsertDesign => {
                 self.designer = Some(crate::ui::designer::Designer::new());

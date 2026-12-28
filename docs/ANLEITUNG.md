@@ -90,6 +90,7 @@ ausgewählte** Element:
 | Notiz / Überschrift | Zwischentitel oder Hinweis im Ablauf, die Gemeinde sieht ihn nicht |
 | PDF, PowerPoint, Keynote | jede Seite wird eine Folie |
 | Kamera | Webcam oder OBS Virtual Camera |
+| Internetseite / YouTube | eine Seite oder ein Video aus dem Internet, siehe [Kapitel 7](#7-videos-musik-und-bilder) |
 | Countdown | „Der Gottesdienst beginnt in 4:32“ |
 | Eigene Folien | frei gestaltete Folien, siehe [Kapitel 8](#8-eigene-folien-gestalten) |
 | Uhr | große Uhr mit Datum |
@@ -203,6 +204,24 @@ Der Ton kommt aus der Standard-Tonausgabe des Computers. Probiert ihn vor dem Go
 
 **PowerPoint:** Zum Umwandeln braucht der Computer PowerPoint, LibreOffice oder auf dem Mac Keynote.
 Animationen und eingebettete Videos werden nicht abgespielt.
+
+### Internetseiten und YouTube
+
+**Einfügen → Internetseite / YouTube…** wählen und die Adresse einfügen. Dafür muss Google Chrome, Microsoft
+Edge oder Chromium installiert sein; ein Browserfenster siehst du nicht. Ohne Internet geht es nicht.
+
+1. **Vorbereiten:** das Element im Ablauf auswählen. In der Mitte erscheint die Seite. Dort kannst du klicken,
+   scrollen und tippen, zum Beispiel den Cookie-Hinweis wegklicken. Die Gemeinde sieht davon noch nichts.
+2. **▶ Live zeigen** bringt die Seite auf alle Ausgaben. Klicken und Scrollen geht weiter, und die Gemeinde
+   sieht es sofort.
+3. **Weiterschalten:** Nach einem Klick in die Seite gehört ihr die Tastatur. Klick neben die Seite, dann
+   wirken Leertaste und Pfeiltasten wieder wie sonst.
+
+**YouTube** zeigt nur das Video ohne Vorschläge daneben. Es startet, sobald es live ist; **P** hält es an. Am
+Ende wird das Bild schwarz. Werbung kann trotzdem kommen, und manche Videos dürfen nur auf YouTube selbst
+laufen. Probiere jedes Video vorher aus und kläre, ob ihr es öffentlich zeigen dürft.
+
+Der Ton läuft über die Standard-Tonausgabe des Computers, nicht über NDI.
 
 ## 8. Eigene Folien gestalten
 

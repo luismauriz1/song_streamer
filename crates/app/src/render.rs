@@ -194,6 +194,8 @@ pub struct Renderer<'a> {
     pub clock: &'a ClockText,
     /// Latest frame per camera device.
     pub cameras: &'a HashMap<String, egui::TextureHandle>,
+    /// Latest picture per web page.
+    pub pages: &'a HashMap<String, egui::TextureHandle>,
 }
 
 impl Renderer<'_> {
@@ -258,6 +260,19 @@ impl Renderer<'_> {
                         Color32::from_gray(150),
                     );
                 }
+            }
+            return;
+        }
+
+        if scene.mode == DisplayMode::Normal
+            && let Some(SlideContent {
+                kind: SlideKind::Web(url),
+                ..
+            }) = &scene.slide
+        {
+            painter.rect_filled(rect, 0.0, Color32::BLACK);
+            if let Some(tex) = self.pages.get(url) {
+                paint_texture(&painter, rect, tex, false);
             }
             return;
         }

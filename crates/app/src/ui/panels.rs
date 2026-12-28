@@ -13,7 +13,7 @@ use crate::render::{fit_16_9, tile_border};
 use crate::ui::dialogs::{BibleDialog, CameraDialog, SongEditor, TextDialog};
 use songstreamer_core::documents::{DOCUMENT_EXTENSIONS, is_document_path};
 
-const LIVE_RED: Color32 = Color32::from_rgb(220, 50, 50);
+pub const LIVE_RED: Color32 = Color32::from_rgb(220, 50, 50);
 const UPDATE_GREEN: Color32 = Color32::from_rgb(110, 200, 130);
 
 enum ScheduleAction {
@@ -352,6 +352,13 @@ impl SongStreamerApp {
                 d.edit_index = Some(i);
                 self.camera_dialog = Some(d);
             }
+            Some(ScheduleItem::Web { url, title }) => {
+                self.web_dialog = Some(crate::ui::webpage::WebDialog {
+                    title,
+                    url,
+                    edit_index: Some(i),
+                });
+            }
             Some(ScheduleItem::Slideshow { title, seconds, .. }) => {
                 if let Some(paths) = self.pick_image_paths() {
                     *self.schedule.items[i] = ScheduleItem::Slideshow {
@@ -611,6 +618,11 @@ impl SongStreamerApp {
             self.transpose_controls(ui, sel);
             self.entry_options(ui, sel);
             ui.separator();
+
+            if let ScheduleItem::Web { url, .. } = &item {
+                self.web_page_view(ui, sel, url);
+                return;
+            }
 
             let slides = match self.slides.get(sel) {
                 Some(Ok(s)) => s.clone(),

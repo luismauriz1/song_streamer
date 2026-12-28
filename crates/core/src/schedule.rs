@@ -47,6 +47,11 @@ pub enum ScheduleItem {
         device: String,
         title: String,
     },
+    /// Web page or YouTube video, shown live and operated from the main window.
+    Web {
+        url: String,
+        title: String,
+    },
     /// Several images; optionally advancing automatically (and looping).
     Slideshow {
         paths: Vec<PathBuf>,
@@ -142,6 +147,7 @@ impl ScheduleItem {
             | ScheduleItem::Clock { title }
             | ScheduleItem::Document { title, .. }
             | ScheduleItem::Camera { title, .. }
+            | ScheduleItem::Web { title, .. }
             | ScheduleItem::Slideshow { title, .. }
             | ScheduleItem::Video { title, .. }
             | ScheduleItem::Audio { title, .. }
@@ -161,6 +167,7 @@ impl ScheduleItem {
             ScheduleItem::Clock { .. } => "◷",
             ScheduleItem::Document { .. } => "▤",
             ScheduleItem::Camera { .. } => "◉",
+            ScheduleItem::Web { .. } => "🌐",
             ScheduleItem::Slideshow { .. } => "▦",
             ScheduleItem::Video { .. } => "▶",
             ScheduleItem::Audio { .. } => "🔊",
@@ -180,6 +187,7 @@ impl ScheduleItem {
             ScheduleItem::Clock { .. } => "Uhr",
             ScheduleItem::Document { .. } => "Präsentation",
             ScheduleItem::Camera { .. } => "Kamera",
+            ScheduleItem::Web { .. } => "Internetseite",
             ScheduleItem::Slideshow { .. } => "Diashow",
             ScheduleItem::Video { .. } => "Video",
             ScheduleItem::Audio { .. } => "Musik",

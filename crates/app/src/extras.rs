@@ -62,7 +62,7 @@ impl SongStreamerApp {
                 p.mode = DisplayMode::Normal;
                 p.overlay = None;
             }
-            Command::PlayPause => self.media.toggle_live(),
+            Command::PlayPause => self.play_pause(),
             Command::MusicStop => self.media.stop_music(),
             Command::Clock => {
                 p.clock_overlay = !p.clock_overlay;

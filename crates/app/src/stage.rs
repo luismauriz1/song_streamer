@@ -145,6 +145,7 @@ fn slide_text(slide: &SlideContent) -> String {
             t => t,
         },
         SlideKind::Countdown { .. } => format!("[Countdown: {}]", slide.label),
+        SlideKind::Web(_) => format!("[Internetseite: {}]", slide.label),
         SlideKind::Camera(d) => format!("[Kamera: {d}]"),
         SlideKind::Video { .. } => format!("[Video: {}]", slide.label),
         SlideKind::Audio { .. } => format!("[Musik: {}]", slide.label),

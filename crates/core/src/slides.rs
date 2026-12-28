@@ -23,6 +23,8 @@ pub enum SlideKind {
     Clock,
     /// Live camera image; the string is the device name.
     Camera(String),
+    /// Live web page; the string is the address.
+    Web(String),
     Video {
         path: PathBuf,
         looped: bool,
@@ -269,6 +271,11 @@ fn build_item(entry: &ScheduleEntry, src: &mut Sources) -> Result<Vec<SlideConte
             label: title.clone(),
             part: String::new(),
             kind: SlideKind::Camera(device.clone()),
+            ..Default::default()
+        }]),
+        ScheduleItem::Web { url, title } => Ok(vec![SlideContent {
+            label: title.clone(),
+            kind: SlideKind::Web(url.clone()),
             ..Default::default()
         }]),
         ScheduleItem::Document { path, title } => {

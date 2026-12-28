@@ -248,6 +248,9 @@ Aufteilung auf Folien: höchstens ~350 Zeichen pro Folie, Verse werden nicht zer
 
 ## 6. Benutzeroberfläche
 
+- Internetseiten: `browser.rs` startet Chrome, Edge oder Chromium ohne Fenster und holt das Bild über das
+  DevTools-Protokoll; es wird wie ein Kamerabild gemalt. YouTube läuft im eingebetteten Player
+  (`web/youtube.html`). Test mit echtem Browser: `cargo test -p songstreamer -- --ignored page_can`
 - Menüs: einmal beschrieben in `menu.rs`, ausgeführt in `menu_actions.rs`. Auf dem Mac stehen sie in der
   Systemleiste (Crate `muda`), sonst im Fenster. `SONGSTREAMER_MENU=window` zeigt die Fensterfassung auch dort
 - Oben: Menüleiste + Live-Werkzeugleiste (Ausgabe an/aus, Vollbild, Schwarz, Text aus, Logo)

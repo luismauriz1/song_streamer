@@ -50,6 +50,9 @@ pub struct SongStreamerApp {
     ctx: egui::Context,
     pub docs: DocumentWorker,
     pub cameras: CameraManager,
+    pub browser: crate::browser::Browser,
+    pub web_dialog: Option<crate::ui::webpage::WebDialog>,
+    pub web_panel: crate::ui::webpage::WebPanel,
     pub media: crate::media::Media,
     /// Live position whose music has been started.
     pub music_started: Option<(usize, usize)>,
@@ -133,6 +136,9 @@ impl SongStreamerApp {
 
         let mut app = SongStreamerApp {
             ctx: cc.egui_ctx.clone(),
+            browser: crate::browser::Browser::new(cache_root.with_file_name("browser")),
+            web_dialog: None,
+            web_panel: Default::default(),
             docs: DocumentWorker::new(cache_root),
             cameras: CameraManager::default(),
             media: Default::default(),
@@ -777,7 +783,11 @@ impl SongStreamerApp {
     // ---------------------------------------------------------------- keyboard
 
     pub fn handle_keys(&mut self, ctx: &egui::Context) {
-        if ctx.egui_wants_keyboard_input() || self.editor.is_some() || self.designer.is_some() {
+        if ctx.egui_wants_keyboard_input()
+            || self.web_panel.focused
+            || self.editor.is_some()
+            || self.designer.is_some()
+        {
             return;
         }
         let counts = self.slide_counts();
@@ -887,8 +897,9 @@ impl SongStreamerApp {
             p.clock_overlay = !p.clock_overlay;
         }
         if ctx.input(|i| !i.modifiers.command && i.key_pressed(Key::P)) {
-            self.media.toggle_live();
+            self.play_pause();
         }
+        let p = &mut self.presentation;
         if esc {
             p.mode = DisplayMode::Normal;
             p.overlay = None;
@@ -964,6 +975,7 @@ impl SongStreamerApp {
             media: &mut self.media,
             clock: &self.clock,
             cameras: &self.cameras.textures,
+            pages: &self.browser.textures,
         };
         match fade {
             Some((old, t)) => {
@@ -1014,6 +1026,7 @@ impl SongStreamerApp {
             media: &mut self.media,
             clock: &self.clock,
             cameras: &self.cameras.textures,
+            pages: &self.browser.textures,
         }
         .paint_scene(painter, rect, &scene, 1.0);
     }
@@ -1111,6 +1124,30 @@ impl SongStreamerApp {
             }) = self.schedule.items.get(item).map(|e| &e.item)
         {
             self.apply_remote(crate::remote::Command::Next);
+        }
+    }
+
+    /// Web pages are open while they are live or selected (to prepare them).
+    fn update_pages(&mut self, ctx: &egui::Context) {
+        let url = |s: Option<&SlideContent>| match s.map(|s| &s.kind) {
+            Some(SlideKind::Web(u)) => Some(u.clone()),
+            _ => None,
+        };
+        let live = url(self.live_slide());
+        let selected = self.selected.and_then(|i| url(self.slides_of(i).first()));
+        if selected.is_none() {
+            self.web_panel.focused = false;
+        }
+        let wanted: HashSet<String> = live.iter().chain(&selected).cloned().collect();
+        self.browser.update(ctx, &wanted, live.as_deref());
+    }
+
+    /// Key P: the video on a live web page, otherwise the live video or music.
+    pub fn play_pause(&mut self) {
+        if let Some(SlideKind::Web(url)) = self.live_slide().map(|s| &s.kind) {
+            self.browser.send(url, crate::browser::Input::PlayPause);
+        } else {
+            self.media.toggle_live();
         }
     }
 
@@ -1232,6 +1269,7 @@ impl eframe::App for SongStreamerApp {
             self.rebuild_slides();
         }
         self.update_cameras(&ctx);
+        self.update_pages(&ctx);
         self.update_media(&ctx);
         self.sync_outputs();
         self.offscreen_render(&ctx);
@@ -1295,6 +1333,7 @@ impl eframe::App for SongStreamerApp {
 
     fn on_exit(&mut self) {
         self.autosave_now();
+        self.browser.close();
     }
 }
 

@@ -434,6 +434,7 @@ impl CameraDialog {
 impl SongStreamerApp {
     pub fn dialogs(&mut self, ctx: &egui::Context) {
         self.designer_window(ctx);
+        self.web_dialog_window(ctx);
         if let Some(mut editor) = self.editor.take() {
             match editor.show(ctx) {
                 Action::Ok => match self.save_song(&editor) {
