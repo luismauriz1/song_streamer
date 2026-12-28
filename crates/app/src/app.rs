@@ -89,6 +89,7 @@ pub struct SongStreamerApp {
     pub remote: crate::remote::Remote,
     /// Speaker view in the browser.
     pub web: crate::webview::WebView,
+    pub web_outputs: crate::web_output::WebOutputs,
     /// Last text written to the OBS text file.
     pub last_text_file: Option<String>,
     /// Song file last recorded in the usage log.
@@ -170,6 +171,7 @@ impl SongStreamerApp {
             settings_open: false,
             remote: crate::remote::Remote::default(),
             web: crate::webview::WebView::default(),
+            web_outputs: Default::default(),
             last_text_file: None,
             last_logged: None,
             report: None,
@@ -304,6 +306,10 @@ impl SongStreamerApp {
         }
         self.outputs[0].open = false;
         self.set_output_open(0, true);
+        // SONGSTREAMER_DEMO_WEB=1: projector and stage view as web pages.
+        if std::env::var_os("SONGSTREAMER_DEMO_WEB").is_some() {
+            self.add_web_outputs();
+        }
         // SONGSTREAMER_DEMO_NDI=full|text|lower: extra NDI outputs for testing.
         if let Ok(kinds) = std::env::var("SONGSTREAMER_DEMO_NDI") {
             use songstreamer_core::settings::{OutputConfig, OutputKind};
@@ -1205,7 +1211,7 @@ impl eframe::App for SongStreamerApp {
         self.update_cameras(&ctx);
         self.update_media(&ctx);
         self.sync_outputs();
-        self.ndi_render(&ctx);
+        self.offscreen_render(&ctx);
         self.update_remote(&ctx);
         self.update_web(&ctx);
         self.update_imports(&ctx);
@@ -1226,7 +1232,7 @@ impl eframe::App for SongStreamerApp {
         self.autosave(&ctx);
         self.report_window(&ctx);
 
-        self.ndi_paint(&ctx);
+        self.offscreen_paint(&ctx);
         self.show_output_windows(&ctx);
         self.show_stage(&ctx);
         let stage_output = self

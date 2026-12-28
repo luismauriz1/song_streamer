@@ -24,6 +24,7 @@ mod stage;
 mod textures;
 mod ui;
 mod web;
+mod web_output;
 mod webview;
 
 fn main() -> eframe::Result {

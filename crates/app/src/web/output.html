@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>SongStreamer</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body.solid { background: #000; }
+  img { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  #info { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 8px 16px;
+          border-radius: 8px; background: rgba(0, 0, 0, .75); color: #ddd;
+          font: 16px system-ui, sans-serif; text-align: center; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body class="solid">
+<img id="bild" alt="" hidden>
+<div id="info">Verbinde …</div>
+<script>
+"use strict";
+const img = document.getElementById("bild"), info = document.getElementById("info");
+// origin: works even if the address contains a user name and password (OBS).
+const base = location.origin + location.pathname.replace(/\/+$/, "") + "/bild?nach=";
+const wait = ms => new Promise(r => setTimeout(r, ms));
+let seq = 0, shown = null, failures = 0;
+
+function show(blob) {
+  return new Promise(done => {
+    const url = URL.createObjectURL(blob);
+    img.onload = () => {
+      if (shown) URL.revokeObjectURL(shown);
+      shown = url;
+      img.hidden = false;
+      done();
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); done(); };
+    img.src = url;
+  });
+}
+
+async function run() {
+  for (;;) {
+    try {
+      // The answer comes as soon as there is a picture newer than `seq`.
+      const r = await fetch(base + seq, { cache: "no-store" });
+      if (r.status === 200) {
+        document.body.classList.toggle("solid", r.headers.get("X-Transparent") !== "1");
+        const next = r.headers.get("X-Seq");
+        await show(await r.blob());
+        seq = next;
+        info.hidden = true;
+        failures = 0;
+      } else if (r.status === 204) {
+        failures = 0;
+      } else if (r.status === 404) {
+        img.hidden = true;
+        info.textContent = "Diese Ausgabe ist in SongStreamer ausgeschaltet.";
+        info.hidden = false;
+        await wait(2000);
+      } else {
+        throw new Error(r.status);
+      }
+    } catch (e) {
+      // Keep the last picture during a short break.
+      if (++failures > 3) {
+        info.textContent = "Keine Verbindung zu SongStreamer";
+        info.hidden = false;
+      }
+      await wait(1000);
+    }
+  }
+}
+run();
+document.addEventListener("dblclick", () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen?.().catch(() => {});
+});
+</script>
+</body>
+</html>

@@ -227,6 +227,10 @@ Aufteilung auf Folien: höchstens ~350 Zeichen pro Folie, Verse werden nicht zer
 - **Eigene Folien:** `design::DesignSlide` mit Elementen (Text, Rechteck, Ellipse, Bild, Uhr). Lage und Größe
   sind Anteile der Folie, Schriftgrößen beziehen sich auf 1080 Pixel Höhe.
 - **Vorlagen:** `Settings::templates` (Name + `Theme`). Reihenfolge: Ausgabe, Element, Standard.
+- **Webausgaben:** `OutputKind::Web` nutzt dieselben Bilder ohne Fenster wie NDI (`offscreen.rs`).
+  `web_output.rs` komprimiert sie (JPEG, mit Transparenz PNG) und liefert unter `/<Nr>` eine Seite, die über
+  `/<Nr>/bild?nach=<Folge>` auf das nächste geänderte Bild wartet. Eigener Port, nur lesend, Passwort über
+  HTTP Basic. Ohne Zuschauer wird seltener gezeichnet.
 - **Ebenen:** `OutputConfig::show_slide`, `show_messages`, `show_clock`; der Renderer bekommt sie als `Look`.
 
 ## 5. Rendering

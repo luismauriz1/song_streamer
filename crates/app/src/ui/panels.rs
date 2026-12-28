@@ -87,6 +87,7 @@ impl SongStreamerApp {
                             match cfg.kind {
                                 OutputKind::Window => "📺",
                                 OutputKind::Ndi => "📡",
+                                OutputKind::Web => "🌐",
                             },
                             cfg.name
                         );
@@ -1556,7 +1557,17 @@ impl SongStreamerApp {
                 } else if rt.open && cfg.kind == OutputKind::Ndi {
                     let n = rt.ndi.as_ref().map_or(0, |s| s.connections());
                     ui.weak(format!("📡 NDI „{}“ sendet – {n} Empfänger", cfg.name));
+                } else if rt.open && cfg.kind == OutputKind::Web && self.web_outputs.error.is_none()
+                {
+                    let url = crate::web_output::address(self.settings.web_output_port, i + 1);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.weak(format!("🌐 {}:", cfg.name));
+                        ui.hyperlink(url);
+                    });
                 }
+            }
+            if let Some(err) = &self.web_outputs.error {
+                ui.colored_label(egui::Color32::from_rgb(230, 120, 80), err);
             }
             if !self.any_output_open() {
                 ui.weak("Das Ausgabefenster ist geschlossen. Oben „📺 Ausgabe“ öffnen, auf den Beamer ziehen, dann F11 oder Doppelklick für Vollbild.");

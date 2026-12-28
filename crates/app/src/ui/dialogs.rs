@@ -1028,6 +1028,7 @@ impl SongStreamerApp {
                                 "📺 Fenster / Beamer",
                             );
                             ui.selectable_value(&mut o.kind, OutputKind::Ndi, "📡 NDI");
+                            ui.selectable_value(&mut o.kind, OutputKind::Web, "🌐 Webserver");
                         });
                         ui.end_row();
                         ui.label("Inhalt");
@@ -1045,7 +1046,22 @@ impl SongStreamerApp {
                                 .on_hover_text("Nur die Hintergrundfarbe statt Bild – „Nur Text, transparent“ lässt auch die Farbe weg");
                             ui.end_row();
                         }
-                        if o.kind == OutputKind::Ndi {
+                        if o.kind == OutputKind::Web {
+                            ui.label("Adresse");
+                            let url =
+                                crate::web_output::address(self.settings.web_output_port, i + 1);
+                            ui.horizontal(|ui| {
+                                ui.hyperlink(&url);
+                                if ui.small_button("Kopieren").clicked() {
+                                    ui.ctx().copy_text(url.clone());
+                                }
+                                if !self.outputs[i].open {
+                                    ui.weak("(ausgeschaltet)");
+                                }
+                            });
+                            ui.end_row();
+                        }
+                        if o.kind.is_offscreen() {
                             ui.label("Auflösung");
                             egui::ComboBox::from_id_salt(("output_res", i))
                                 .selected_text(format!("{} × {}", o.resolution[0], o.resolution[1]))
@@ -1159,6 +1175,33 @@ impl SongStreamerApp {
                 ..OutputConfig::default()
             });
             self.sync_outputs();
+        }
+        if ui
+            .button("+ Webserver (Beamerbild und Stage-Monitor)")
+            .on_hover_text("Zwei Ausgaben als Webseiten, z. B. für Fernseher, Tablets oder OBS")
+            .clicked()
+        {
+            self.add_web_outputs();
+        }
+        let has_web = (self.settings.outputs.iter()).any(|o| o.kind == OutputKind::Web);
+        if has_web {
+            ui.horizontal(|ui| {
+                ui.label("Webserver: Port");
+                ui.add(
+                    egui::DragValue::new(&mut self.settings.web_output_port).range(1024..=65535),
+                );
+                ui.label("Passwort");
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.settings.web_output_password)
+                        .password(true)
+                        .hint_text("leer = ohne Passwort")
+                        .desired_width(160.0),
+                );
+            });
+            ui.weak("Im selben Netzwerk im Browser öffnen, nur zum Ansehen. Fragt der Browser nach einem Benutzernamen, ist er egal. Ton wird nicht übertragen.");
+            if let Some(e) = &self.web_outputs.error {
+                ui.colored_label(Color32::LIGHT_RED, e);
+            }
         }
         if ui
             .button("Bildschirme neu erkennen")

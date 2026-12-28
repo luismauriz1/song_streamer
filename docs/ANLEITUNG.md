@@ -263,6 +263,22 @@ bleibt etwa der Kinderruf im Raum und erscheint nicht im Livestream.
 **OBS Studio über NDI:** Als Art „📡 NDI“ wählen. In OBS brauchst du das NDI-Plugin, auf dem Rechner mit
 SongStreamer die kostenlosen „NDI Tools“ von ndi.video. NDI® ist eine eingetragene Marke der Vizrt NDI AB.
 
+**Ausgabe im Browser (Webserver):** Fernseher, Tablet oder ein zweiter Rechner im selben Netzwerk zeigen das
+Bild als Webseite, ganz ohne Kabel.
+
+1. In den Ausgaben auf **+ Webserver (Beamerbild und Stage-Monitor)** klicken. Es entstehen zwei Ausgaben, die
+   sofort eingeschaltet sind.
+2. Die angezeigte Adresse auf dem anderen Gerät im Browser öffnen, zum Beispiel `http://192.168.1.20:8090/2`.
+   Ohne die Zahl am Ende erscheint eine Liste aller Webausgaben.
+3. Ein Doppelklick auf das Bild schaltet auf Vollbild.
+
+Jede andere Ausgabe wird mit der Art „🌐 Webserver“ ebenfalls zur Webseite. In OBS trägst du die Adresse als
+Browser-Quelle ein; bei „Nur Text, transparent“ und „Bauchbinde unten“ bleibt der Hintergrund durchsichtig.
+Port und Passwort stellst du unter den Ausgaben ein. Fragt der Browser nach einem Benutzernamen, ist er egal.
+Die Seiten sind nur zum Ansehen, Ton wird nicht übertragen. Zum Steuern gibt es die Referentenansicht
+([Kapitel 13](#13-handy-und-tablet)). Die Verbindung ist nicht verschlüsselt, also nur im eigenen Netzwerk
+benutzen.
+
 **Bild zu groß für die Leinwand?** „Projektionsgröße“ und „Verschieben“ passen es an.
 
 ## 12. Für die Band: Akkorde und Stage-Monitor

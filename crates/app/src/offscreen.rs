@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Renders an output without a window, on the GPU, and reads the pixels back
-//! (for NDI). Uses egui's own wgpu renderer, so textures (images, cameras, the
+//! (for NDI and web pages). Uses egui's own wgpu renderer, so textures (images, cameras, the
 //! font atlas) are shared with the windows and look identical.
 
 use std::sync::Arc;
@@ -41,7 +41,7 @@ impl Offscreen {
             }
             other => {
                 return Err(format!(
-                    "Grafikformat {other:?} wird für NDI nicht unterstützt"
+                    "Grafikformat {other:?} wird für diese Ausgabe nicht unterstützt"
                 ));
             }
         };

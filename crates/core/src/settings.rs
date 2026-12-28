@@ -132,6 +132,15 @@ pub enum OutputKind {
     Window,
     /// A network video source (NDI®), e.g. for OBS or a video mixer.
     Ndi,
+    /// A web page showing the picture, e.g. for a TV, tablet or OBS browser source.
+    Web,
+}
+
+impl OutputKind {
+    /// Rendered without a window.
+    pub fn is_offscreen(self) -> bool {
+        self != OutputKind::Window
+    }
 }
 
 /// What an output shows.
@@ -177,7 +186,7 @@ pub struct OutputConfig {
     pub scale_percent: u8,
     /// Shift of the picture in percent of the output size (x, y).
     pub offset_percent: [i8; 2],
-    /// Resolution of NDI sources.
+    /// Resolution of NDI sources and web pages.
     pub resolution: [u32; 2],
     /// Leave out background images (only the plain background colour), e.g. when the
     /// stream already has its own background.
@@ -264,6 +273,9 @@ pub struct Settings {
     pub web_password: String,
     /// The browser may switch slides, show photos etc. (otherwise view only).
     pub web_allow_control: bool,
+    /// Port and password (empty = none) of the outputs shown as web pages.
+    pub web_output_port: u16,
+    pub web_output_password: String,
     /// Import SongSelect lyric downloads from the Downloads folder automatically.
     pub songselect_watch: bool,
     /// Put automatically imported SongSelect songs into the schedule.
@@ -306,6 +318,8 @@ impl Default for Settings {
             web_port: 8080,
             web_password: String::new(),
             web_allow_control: true,
+            web_output_port: 8090,
+            web_output_password: String::new(),
             songselect_watch: true,
             songselect_add_to_schedule: false,
             update_check: true,

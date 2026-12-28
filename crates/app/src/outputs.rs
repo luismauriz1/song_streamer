@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Several outputs at once: projector/TV windows and NDI® sources.
+//! Several outputs at once: projector/TV windows, NDI® sources and web pages.
+
+use std::time::{Duration, Instant};
 
 use egui::epaint::ClippedShape;
 use egui::{
@@ -10,15 +12,23 @@ use songstreamer_core::settings::{OutputConfig, OutputContent, OutputKind};
 use crate::app::SongStreamerApp;
 use crate::ndi::NdiSender;
 use crate::offscreen::Offscreen;
+use crate::web_output::WebSender;
+
+/// Pause between two pictures of a web page, while watched and otherwise.
+const WEB_FRAME: Duration = Duration::from_millis(38);
+const WEB_IDLE_FRAME: Duration = Duration::from_millis(500);
 
 /// Run-time state of one output (the configuration lives in the settings).
 #[derive(Default)]
 pub struct OutputRuntime {
-    /// Window shown / NDI source sending.
+    /// Window shown / NDI source sending / web page available.
     pub open: bool,
     pub fullscreen: bool,
     pub fullscreen_cmd: Option<bool>,
     pub ndi: Option<NdiSender>,
+    pub web: Option<WebSender>,
+    /// When the web page got its last picture (limits load and traffic).
+    web_last: Option<Instant>,
     pub offscreen: Option<Offscreen>,
     /// Shapes painted last frame, rendered this frame (so new glyphs are uploaded).
     pending: Option<(Vec<ClippedShape>, f32, bool)>,
@@ -88,9 +98,28 @@ impl SongStreamerApp {
         if !open {
             rt.fullscreen = false;
             rt.ndi = None;
+            rt.web = None;
             rt.offscreen = None;
             rt.pending = None;
             rt.error = None;
+        }
+    }
+
+    /// Projector picture and stage view as web pages, switched on.
+    pub fn add_web_outputs(&mut self) {
+        self.sync_outputs();
+        for (name, content) in [
+            ("Web: Beamerbild", OutputContent::Full),
+            ("Web: Stage-Monitor", OutputContent::Stage),
+        ] {
+            self.settings.outputs.push(OutputConfig {
+                name: name.into(),
+                kind: OutputKind::Web,
+                content,
+                ..OutputConfig::default()
+            });
+            self.sync_outputs();
+            self.set_output_open(self.outputs.len() - 1, true);
         }
     }
 
@@ -210,35 +239,58 @@ impl SongStreamerApp {
         self.paint_live_as(ctx, &painter.with_clip_rect(rect), rect, config.into());
     }
 
-    /// NDI, part 1 (start of the frame): render last frame's shapes, send finished frames.
-    pub fn ndi_render(&mut self, ctx: &egui::Context) {
+    /// NDI and web pages, part 1 (start of the frame): render last frame's shapes, send finished frames.
+    pub fn offscreen_render(&mut self, ctx: &egui::Context) {
+        let web = (self.outputs.iter().zip(&self.settings.outputs))
+            .any(|(rt, c)| rt.open && c.kind == OutputKind::Web);
+        self.web_outputs.update(
+            web.then_some(self.settings.web_output_port),
+            &self.settings.web_output_password,
+            ctx,
+        );
         let Some(rs) = self.render_state.clone() else {
             for (i, rt) in self.outputs.iter_mut().enumerate() {
-                if rt.open && self.settings.outputs[i].kind == OutputKind::Ndi {
-                    rt.error = Some("NDI braucht die wgpu-Grafikausgabe.".into());
+                if rt.open && self.settings.outputs[i].kind.is_offscreen() {
+                    rt.error = Some("Diese Ausgabe braucht die wgpu-Grafikausgabe.".into());
                 }
             }
             return;
         };
-        let mut active = false;
+        let (mut active, mut idle) = (false, false);
         for i in 0..self.outputs.len().min(self.settings.outputs.len()) {
             let config = &self.settings.outputs[i];
             let rt = &mut self.outputs[i];
-            if !rt.open || config.kind != OutputKind::Ndi {
+            if !rt.open || !config.kind.is_offscreen() {
                 continue;
             }
-            active = true;
+            let is_web = config.kind == OutputKind::Web;
+            // The number changes when an output further up is removed.
+            if rt.web.as_ref().is_some_and(|s| s.number() != i + 1) {
+                rt.web = None;
+            }
+            if is_web && rt.web.is_none() && rt.error.is_none() {
+                match WebSender::new(self.web_outputs.hub.clone(), i + 1, &config.name) {
+                    Ok(s) => rt.web = Some(s),
+                    Err(e) => rt.error = Some(e),
+                }
+            }
+            if is_web && !self.web_outputs.hub.watched(i + 1) {
+                // Nobody is looking: keep a fairly recent picture ready.
+                idle = true;
+            } else {
+                active = true;
+            }
             // Developer aid: SONGSTREAMER_NDI_DUMP=dir saves one frame per NDI output as PNG,
             // even without an NDI runtime.
             let dump = std::env::var_os("SONGSTREAMER_NDI_DUMP").map(std::path::PathBuf::from);
-            if rt.ndi.is_none() && rt.error.is_none() {
+            if !is_web && rt.ndi.is_none() && rt.error.is_none() {
                 match NdiSender::new(&config.name) {
                     Ok(s) => rt.ndi = Some(s),
                     Err(e) => rt.error = Some(e),
                 }
             }
             if rt.offscreen.as_ref().map(|o| o.size()) != Some(config.resolution)
-                && (rt.ndi.is_some() || dump.is_some())
+                && (rt.ndi.is_some() || rt.web.is_some() || dump.is_some())
             {
                 match Offscreen::new(&rs, config.resolution) {
                     Ok(o) => rt.offscreen = Some(o),
@@ -261,24 +313,42 @@ impl SongStreamerApp {
                 }
                 if let Some(sender) = &rt.ndi {
                     sender.send(frame);
+                } else if let Some(sender) = &rt.web {
+                    sender.send(frame);
                 }
             }
         }
         if active {
             // Keep sending frames (fades, clock, cameras; receivers like a steady signal).
             ctx.request_repaint_after(std::time::Duration::from_millis(40));
+        } else if idle {
+            ctx.request_repaint_after(std::time::Duration::from_millis(500));
         }
     }
 
-    /// NDI, part 2: paint the live picture of every NDI output into a hidden layer.
-    pub fn ndi_paint(&mut self, ctx: &egui::Context) {
+    /// NDI and web pages, part 2: paint the live picture of every such output into a hidden layer.
+    pub fn offscreen_paint(&mut self, ctx: &egui::Context) {
         let ppp = ctx.pixels_per_point();
         for i in 0..self.outputs.len().min(self.settings.outputs.len()) {
             if !self.outputs[i].open
-                || self.settings.outputs[i].kind != OutputKind::Ndi
+                || !self.settings.outputs[i].kind.is_offscreen()
                 || self.outputs[i].offscreen.is_none()
             {
                 continue;
+            }
+            if self.settings.outputs[i].kind == OutputKind::Web {
+                let now = Instant::now();
+                let pause = if self.web_outputs.hub.watched(i + 1) {
+                    WEB_FRAME
+                } else {
+                    WEB_IDLE_FRAME
+                };
+                let rt = &mut self.outputs[i];
+                // `pause` is checked anew: a page opened just now is served at once.
+                if rt.web_last.is_some_and(|last| now < last + pause) {
+                    continue;
+                }
+                rt.web_last = Some(now);
             }
             let config = self.settings.outputs[i].clone();
             let [w, h] = config.resolution;
