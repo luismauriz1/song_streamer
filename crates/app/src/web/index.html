@@ -41,6 +41,12 @@
   .card img { max-width:100%; max-height:42vh; border-radius:8px; display:block; }
   .controls { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; padding:0 14px; }
   .controls .big { font-size:22px; padding:18px 10px; }
+  .player { display:none; margin:0 14px 10px; padding:12px 14px; background:var(--panel); border:1px solid var(--line); border-radius:14px; }
+  .player .name { color:var(--dim); font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-bottom:8px; }
+  .player .row { display:grid; grid-template-columns:2fr 1fr; gap:10px; }
+  .player .row button { font-size:18px; padding:14px 10px; }
+  .player .bar { display:flex; align-items:center; gap:10px; margin-top:10px; font-variant-numeric:tabular-nums; font-size:14px; color:var(--dim); }
+  .player input { flex:1; min-width:0; height:28px; accent-color:var(--accent); }
   .modes { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; padding:10px 14px; }
   .modes button { font-size:13px; padding:10px 2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .upload { padding:0 14px 6px; }
@@ -64,7 +70,7 @@
   .login input { width:100%; font:inherit; padding:14px; border-radius:12px; border:1px solid #333; background:#111; color:var(--text); margin:14px 0; }
   .login button { width:100%; background:var(--accent); border-color:var(--accent); }
   .err { color:#ff8a8a; min-height:1.4em; }
-  .viewonly .msgs, .viewonly .msgs-h, .viewonly .controls, .viewonly .modes:not(#chordRow), .viewonly .upload { display:none; }
+  .viewonly .msgs, .viewonly .msgs-h, .viewonly .controls, .viewonly .player .row, .viewonly .modes:not(#chordRow), .viewonly .upload { display:none; }
   .viewonly .slide, .viewonly .item > .head { cursor:default; }
   .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#222; border:1px solid #444; padding:10px 16px; border-radius:10px; display:none; }
 </style>
@@ -93,6 +99,11 @@
     <div class="card next"><h3>Nächste · <span class="lbl" id="nextLbl"></span></h3><div id="next"></div></div>
   </div>
   <div class="modes" id="chordRow" style="display:none"><button id="chordBtn">Akkorde</button></div>
+  <div class="player" id="player">
+    <div class="name" id="plName"></div>
+    <div class="row"><button id="plPlay"></button><button data-cmd="stop">⏹&#xFE0E; Stopp</button></div>
+    <div class="bar"><input id="plSeek" type="range" min="0" step="1" aria-label="Stelle im Video"><span id="plTime"></span></div>
+  </div>
   <div class="controls">
     <button class="big" data-cmd="prev">◀ Zurück</button>
     <button class="big" data-cmd="next">Weiter ▶</button>
@@ -144,6 +155,24 @@ function fmtCountdown(sec) {
   return (neg ? "−" : "") + Math.floor(a / 60) + ":" + String(a % 60).padStart(2, "0");
 }
 
+let seeking = false;
+function fmtTime(t) { t = Math.floor(t); const m = Math.floor(t / 60) % 60, h = Math.floor(t / 3600); return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(t % 60).padStart(2, "0"); }
+function renderPlayer(p) {
+  $("player").style.display = p ? "block" : "none";
+  if (!p) { seeking = false; return; }
+  $("plName").textContent = p.title;
+  $("plPlay").textContent = p.playing ? "⏸\uFE0E Pause" : "▶\uFE0E Abspielen";
+  $("plPlay").dataset.cmd = p.playing ? "pause" : "play";
+  $("plPlay").classList.toggle("on", !p.playing);
+  const bar = $("plSeek");
+  bar.style.display = p.duration ? "" : "none";
+  bar.disabled = !(state && state.control);
+  if (seeking) return;
+  bar.max = Math.floor(p.duration || 0);
+  bar.value = p.position;
+  $("plTime").textContent = fmtTime(p.position) + (p.duration ? " / " + fmtTime(p.duration) : "");
+}
+
 function render(s) {
   state = s;
   document.body.classList.toggle("viewonly", !s.control);
@@ -176,6 +205,7 @@ function render(s) {
   $("mText").classList.toggle("on", s.mode === "textoff");
   $("mLogo").classList.toggle("on", s.mode === "logo");
   $("mClock").classList.toggle("on", !!s.clock_overlay);
+  renderPlayer(s.playback);
   renderItems(s);
 }
 
@@ -246,6 +276,8 @@ function renderFields() {
   const names = t ? [...new Set([...t.matchAll(/\{([^}]*)\}/g)].map(m => m[1].trim()))] : ["Text"];
   $("msgFields").innerHTML = names.map(n => `<input data-name="${esc(n)}" placeholder="${esc(n)}">`).join("");
 }
+$("plSeek").oninput = () => { seeking = true; $("plTime").textContent = fmtTime(+$("plSeek").value); };
+$("plSeek").onchange = async () => { await cmd({cmd:"seek", to:+$("plSeek").value}); setTimeout(() => seeking = false, 700); };
 $("msgTpl").onchange = renderFields;
 $("msgShow").onclick = () => {
   const vals = {};

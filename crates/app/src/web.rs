@@ -318,6 +318,10 @@ pub fn parse_command(body: &str) -> Option<WebCommand> {
         "normal" => WebCommand::Remote(Command::Normal),
         "clock" => WebCommand::Remote(Command::Clock),
         "playpause" => WebCommand::Remote(Command::PlayPause),
+        "play" => WebCommand::Remote(Command::Play),
+        "pause" => WebCommand::Remote(Command::Pause),
+        "stop" => WebCommand::Remote(Command::Stop),
+        "seek" => WebCommand::Remote(Command::Seek(num("to")?.try_into().ok()?)),
         "musicstop" => WebCommand::Remote(Command::MusicStop),
         "message" => {
             let text: String = v.get("text")?.as_str()?.trim().chars().take(300).collect();
@@ -349,6 +353,15 @@ mod tests {
         );
         assert_eq!(parse_command(r#"{"cmd":"goto","item":2}"#), None);
         assert_eq!(parse_command(r#"{"cmd":"rm -rf"}"#), None);
+        assert_eq!(
+            parse_command(r#"{"cmd":"stop"}"#),
+            Some(WebCommand::Remote(Command::Stop))
+        );
+        assert_eq!(
+            parse_command(r#"{"cmd":"seek","to":75}"#),
+            Some(WebCommand::Remote(Command::Seek(75)))
+        );
+        assert_eq!(parse_command(r#"{"cmd":"seek","to":-3}"#), None);
         assert_eq!(parse_command("kein json"), None);
         assert_eq!(
             parse_command(r#"{"cmd":"message","text":" Hallo "}"#),

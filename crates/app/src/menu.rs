@@ -378,7 +378,8 @@ pub fn build(s: &State) -> Vec<(&'static str, Vec<Entry>)> {
             Command::PlayPause,
         )
         .into(),
-        show("Musik beenden", Command::MusicStop).into(),
+        show("Video / Musik stoppen", Command::Stop).into(),
+        show("Musik ausblenden", Command::MusicStop).into(),
     ];
 
     let mut output: Vec<Entry> = s

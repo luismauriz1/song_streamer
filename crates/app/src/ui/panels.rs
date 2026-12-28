@@ -9,6 +9,7 @@ use songstreamer_core::schedule::{
 use songstreamer_core::settings::OutputKind;
 
 use crate::app::SongStreamerApp;
+use crate::playback::{Source, playback_bar};
 use crate::render::{fit_16_9, tile_border};
 use crate::ui::dialogs::{BibleDialog, CameraDialog, SongEditor, TextDialog};
 use songstreamer_core::documents::{DOCUMENT_EXTENSIONS, is_document_path};
@@ -615,6 +616,7 @@ impl SongStreamerApp {
                 }
             });
             self.media_item_options(ui, sel);
+            self.item_playback(ui, sel);
             self.transpose_controls(ui, sel);
             self.entry_options(ui, sel);
             ui.separator();
@@ -735,8 +737,6 @@ impl SongStreamerApp {
 
     /// Player for the live video and the running music.
     fn media_controls(&mut self, ui: &mut egui::Ui) {
-        use crate::media::format_time;
-        let ctx = ui.ctx().clone();
         if let Some(e) = self
             .media
             .error
@@ -745,80 +745,38 @@ impl SongStreamerApp {
         {
             ui.colored_label(Color32::from_rgb(230, 120, 80), e);
         }
-        let video = self
-            .media
-            .live()
-            .map(|p| (p.position(), p.info.duration, p.is_paused(), p.ended()));
-        let music = self.media.music.as_ref().map(|m| {
-            (
-                m.title.clone(),
-                m.position().as_secs_f64(),
-                m.duration.map(|d| d.as_secs_f64()),
-                m.is_paused(),
-            )
-        });
-        if video.is_none() && music.is_none() {
-            return;
+        let playing = self.live_playback();
+        if let Some(p) = &playing {
+            ui.add_space(6.0);
+            ui.label(&p.title);
+            if let Some(c) = playback_bar(ui, p) {
+                self.control_playback(c);
+            }
         }
-        ui.add_space(6.0);
-        let slider = |ui: &mut egui::Ui, pos: f64, dur: Option<f64>| -> Option<f64> {
-            let Some(d) = dur else {
-                ui.monospace(format_time(pos));
-                return None;
-            };
-            let mut p = pos.min(d);
-            ui.spacing_mut().slider_width = (ui.available_width() - 100.0).max(60.0);
-            let r = ui.add(egui::Slider::new(&mut p, 0.0..=d).show_value(false));
-            ui.monospace(format!("{} / {}", format_time(p), format_time(d)));
-            // Jump when the handle is released or the bar was clicked.
-            (r.drag_stopped() || r.clicked()).then_some(p)
-        };
-        if let Some((pos, dur, paused, ended)) = video {
+        // Music goes on while a video is shown.
+        let music = self.media.music.is_some();
+        if music {
             ui.horizontal(|ui| {
-                ui.label("▶ Video");
-                let icon = if paused { "Fortsetzen" } else { "Pause" };
-                if ui
-                    .add_enabled(!ended, egui::Button::new(icon))
-                    .on_hover_text("P")
-                    .clicked()
+                if let Some(m) = &self.media.music
+                    && playing.as_ref().is_some_and(|p| p.source != Source::Music)
                 {
-                    self.media.toggle_live();
-                }
-                if ui.button("Von vorn").clicked() {
-                    self.media.seek_live(&ctx, 0.0);
-                }
-            });
-            ui.horizontal(|ui| {
-                if let Some(t) = slider(ui, pos, dur) {
-                    self.media.seek_live(&ctx, t);
-                }
-            });
-        }
-        if let Some((title, pos, dur, paused)) = music {
-            ui.horizontal(|ui| {
-                ui.label(format!("♫ {title}"));
-                if ui
-                    .button(if paused { "Fortsetzen" } else { "Pause" })
-                    .clicked()
-                    && let Some(m) = &self.media.music
-                {
-                    m.toggle();
+                    ui.label(format!("♫ {}", m.title));
+                    let paused = m.is_paused();
+                    if ui.button(if paused { "▶" } else { "⏸" }).clicked() {
+                        m.set_paused(!paused);
+                    }
                 }
                 if ui
-                    .button("Ausblenden")
+                    .button("Musik ausblenden")
                     .on_hover_text("Musik langsam leiser und aus")
                     .clicked()
                 {
                     self.media.stop_music();
                 }
             });
-            ui.horizontal(|ui| {
-                if let Some(t) = slider(ui, pos, dur)
-                    && let Some(m) = &self.media.music
-                {
-                    m.seek(t);
-                }
-            });
+        }
+        if self.media.live().is_none() && !music {
+            return;
         }
         ui.horizontal(|ui| {
             ui.label("Lautstärke");

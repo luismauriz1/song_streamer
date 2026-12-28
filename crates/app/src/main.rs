@@ -20,6 +20,7 @@ mod monitors;
 mod ndi;
 mod offscreen;
 mod outputs;
+mod playback;
 mod remote;
 mod render;
 mod songselect;

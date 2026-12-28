@@ -197,7 +197,9 @@ Danach SongStreamer neu starten.
   „Darstellung“ oder live rechts bei „Hintergrund“ eine Videodatei wählen. Es läuft stumm in Schleife.
 - **Musik:** Einfügen → „Musik…“. Sie läuft weiter, während du andere Folien zeigst, bis du rechts auf
   „Ausblenden“ klickst.
-- **Steuern:** Rechts erscheinen Pause, Zeitleiste und Lautstärke. Taste **P** hält an und setzt fort.
+- **Steuern:** Über der Folie und rechts unter dem Livebild gibt es **Abspielen/Pause**, **Stopp** und eine
+  Zeitleiste. „Stopp“ hält an und springt zum Anfang; bei Videos steht dann das erste Bild, Musik wird leise
+  ausgeblendet. Taste **P** hält an und setzt fort. Die Lautstärke stellst du rechts ein.
 - **Diashow:** mehrere Bilder wählen und einstellen, nach wie vielen Sekunden gewechselt wird.
 
 Der Ton kommt aus der Standard-Tonausgabe des Computers. Probiert ihn vor dem Gottesdienst aus.
@@ -217,8 +219,9 @@ Edge oder Chromium installiert sein; ein Browserfenster siehst du nicht. Ohne In
 3. **Weiterschalten:** Nach einem Klick in die Seite gehört ihr die Tastatur. Klick neben die Seite, dann
    wirken Leertaste und Pfeiltasten wieder wie sonst.
 
-**YouTube** zeigt nur das Video ohne Vorschläge daneben. Es startet, sobald es live ist; **P** hält es an. Am
-Ende wird das Bild schwarz. Werbung kann trotzdem kommen, und manche Videos dürfen nur auf YouTube selbst
+**YouTube** zeigt nur das Video ohne Vorschläge daneben. Es startet, sobald es live ist. Über dem
+Bild und rechts unter dem Livebild sind **Abspielen/Pause**, **Stopp** und die Zeitleiste; **P** geht auch. Nach
+„Stopp“ und am Ende wird das Bild schwarz, „Abspielen“ beginnt dann von vorn. Werbung kann trotzdem kommen, und manche Videos dürfen nur auf YouTube selbst
 laufen. Probiere jedes Video vorher aus und kläre, ob ihr es öffentlich zeigen dürft.
 
 Der Ton läuft über die Standard-Tonausgabe des Computers, nicht über NDI.
@@ -342,7 +345,8 @@ Wer vorne spricht, kann die Folien auf dem Handy sehen und auf Wunsch selbst wei
 3. Den QR-Code mit dem Handy scannen oder die Adresse eintippen. Das Handy muss im selben WLAN sein.
 
 Ist „Darf steuern“ an, kann das Handy weiterschalten, Folien antippen, Meldungen einblenden und ein Foto
-zeigen. Ohne den Haken ist es eine reine Ansicht.
+zeigen. Läuft ein Video, ein YouTube-Video oder Musik, erscheinen dort auch Abspielen/Pause, Stopp und die
+Zeitleiste. Ohne den Haken ist es eine reine Ansicht.
 
 Fragt Windows oder macOS, ob SongStreamer Verbindungen annehmen darf, bestätige das. Benutzt die
 Referentenansicht nur in eurem eigenen WLAN, denn die Verbindung ist nicht verschlüsselt.
@@ -376,14 +380,19 @@ Inhalt:    {"cmd":"next"}
 | `next`, `prev` | nächste, vorherige Folie |
 | `next_item`, `prev_item` | nächstes, vorheriges Element |
 | `black`, `textoff`, `logo`, `normal`, `clock` | Schwarz, Text aus, Logo, normal, Uhr |
-| `playpause`, `musicstop` | Video oder Musik anhalten, Musik ausblenden |
+| `play`, `pause`, `playpause` | Video oder Musik abspielen, anhalten, umschalten |
+| `stop` | Video oder Musik stoppen, zurück zum Anfang |
+| `seek` mit `"to":75` | zu dieser Sekunde springen |
+| `musicstop` | Musik ausblenden |
 | `message` mit `"text":"…"` | Einblendung zeigen, leerer Text blendet aus |
 
 **OSC** (in den Einstellungen einschalten): `/next`, `/prev`, `/next_item`, `/prev_item`, `/slide 3`,
-`/item 2`, `/black`, `/textoff`, `/logo`, `/normal`, `/clock`, `/chorus`, `/playpause`, `/musicstop`.
+`/item 2`, `/black`, `/textoff`, `/logo`, `/normal`, `/clock`, `/chorus`, `/playpause`,
+`/play`, `/pause`, `/stop`, `/musicstop`.
 
 **MIDI** (in den Einstellungen einschalten): Note 60 weiter, 59 zurück, 62 und 57 nächstes und voriges
-Element, 64 Schwarz, 65 Text aus, 67 Logo, 69 normal, 71 Uhr, 72 Refrain, 74 Pause, 76 Musik aus.
+Element, 64 Schwarz, 65 Text aus, 67 Logo, 69 normal, 71 Uhr, 72 Refrain, 74 Pause, 76 Musik aus,
+77 Stopp.
 Program Change 0 bis 99 springt zu Folie 1 bis 100.
 
 ## 16. Liedbericht

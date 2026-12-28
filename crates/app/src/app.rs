@@ -47,7 +47,7 @@ pub struct SongStreamerApp {
     backed_up: Option<PathBuf>,
     /// Slides per schedule item (or an error message), rebuilt on every change.
     pub slides: Vec<Result<Vec<SlideContent>, ItemError>>,
-    ctx: egui::Context,
+    pub ctx: egui::Context,
     pub docs: DocumentWorker,
     pub cameras: CameraManager,
     pub browser: crate::browser::Browser,
@@ -1140,15 +1140,6 @@ impl SongStreamerApp {
         }
         let wanted: HashSet<String> = live.iter().chain(&selected).cloned().collect();
         self.browser.update(ctx, &wanted, live.as_deref());
-    }
-
-    /// Key P: the video on a live web page, otherwise the live video or music.
-    pub fn play_pause(&mut self) {
-        if let Some(SlideKind::Web(url)) = self.live_slide().map(|s| &s.kind) {
-            self.browser.send(url, crate::browser::Input::PlayPause);
-        } else {
-            self.media.toggle_live();
-        }
     }
 
     fn update_cameras(&mut self, ctx: &egui::Context) {

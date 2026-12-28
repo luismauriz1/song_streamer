@@ -18,6 +18,8 @@ use serde_json::{Value, json};
 use songstreamer_core::webpage;
 use tungstenite::{Message, WebSocket};
 
+use crate::playback::Control;
+
 /// Size of the page in pixels; the picture is scaled to the outputs.
 pub const PAGE: [f32; 2] = [1920.0, 1080.0];
 
@@ -32,10 +34,51 @@ const PAGE_SCRIPT: &str = "document.addEventListener('click', e => {
 window.open = u => { if (u) location.href = u; return window; };";
 /// Only the YouTube page starts by itself when it goes live.
 const PLAY: &str = "window.ssPlay?.()";
+const PLAY_AGAIN: &str = "window.ssPlay?.(true)";
 const PAUSE: &str = "window.ssPause?.();
 document.querySelectorAll('video,audio').forEach(m => m.pause())";
-const TOGGLE: &str = "if (window.ssToggle) ssToggle(); else {
-  const v = document.querySelector('video'); if (v) v.paused ? v.play() : v.pause(); }";
+/// The video or sound of an ordinary page: what is playing, otherwise the first one.
+const MEDIA: &str = "const all = [...document.querySelectorAll('video,audio')]
+  .filter(m => m.readyState > 0 || m.currentSrc);
+const m = all.find(m => !m.paused) || all[0];";
+/// How often the page is asked what its video is doing.
+const STATUS_EVERY: Duration = Duration::from_millis(400);
+
+fn media_script(control: Control) -> String {
+    let (own, other) = match control {
+        Control::Play => ("ssPlay(true)".into(), "m.play()".into()),
+        Control::Pause => ("ssPause()".into(), "m.pause()".into()),
+        Control::Stop => ("ssStop()".into(), "m.pause(); m.currentTime = 0".into()),
+        Control::Seek(t) => (format!("ssSeek({t})"), format!("m.currentTime = {t}")),
+    };
+    format!(
+        "(() => {{ if (window.ssStatus) {{ {own}; return; }} {MEDIA} if (m) {{ {other}; }} }})()"
+    )
+}
+
+fn status_script() -> String {
+    format!(
+        "(() => {{ if (window.ssStatus) return ssStatus(); {MEDIA}
+          return m ? {{ playing: !m.paused && !m.ended, position: m.currentTime,
+            duration: isFinite(m.duration) ? m.duration : 0 }} : null; }})()"
+    )
+}
+
+fn parse_status(v: &Value) -> Option<PageMedia> {
+    Some(PageMedia {
+        playing: v["playing"].as_bool()?,
+        position: v["position"].as_f64().unwrap_or(0.0),
+        duration: v["duration"].as_f64().filter(|d| *d > 0.0),
+    })
+}
+
+/// What the video of a page is doing.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PageMedia {
+    pub playing: bool,
+    pub position: f64,
+    pub duration: Option<f64>,
+}
 
 /// Own small page with YouTube's embedded player: only the video, no suggestions beside it.
 /// It has to come from a web server, YouTube refuses pages without an address.
@@ -101,7 +144,7 @@ pub enum Input {
     Go(String),
     /// Went live: a YouTube video starts and fills the picture.
     Live(bool),
-    PlayPause,
+    Media(Control),
 }
 
 #[derive(Default)]
@@ -109,6 +152,7 @@ struct Shared {
     frame: Option<ColorImage>,
     address: String,
     error: Option<String>,
+    media: Option<PageMedia>,
 }
 
 struct Page {
@@ -186,6 +230,11 @@ impl Browser {
 
     pub fn error(&self, url: &str) -> Option<String> {
         self.pages.get(url)?.shared.lock().ok()?.error.clone()
+    }
+
+    /// The video on the page, `None` if there is none.
+    pub fn media(&self, url: &str) -> Option<PageMedia> {
+        self.pages.get(url)?.shared.lock().ok()?.media
     }
 
     /// Where the page is now, after following links.
@@ -388,6 +437,9 @@ impl Tab {
         let mut live = false;
         // The player is ready some time after the page has loaded.
         let mut start_video: Option<(Instant, u8)> = None;
+        let status = status_script();
+        let mut status_call = 0;
+        let mut status_at = Instant::now();
         loop {
             loop {
                 match input.try_recv() {
@@ -407,6 +459,12 @@ impl Tab {
                             self.script(PAUSE)?;
                         }
                     }
+                    Ok(Input::Media(c)) => {
+                        // The operator decides now, not the automatic start.
+                        start_video = None;
+                        self.script(&media_script(c))?;
+                        status_at = Instant::now();
+                    }
                     Ok(i) => self.input(i)?,
                     Err(TryRecvError::Empty) => break,
                     Err(TryRecvError::Disconnected) => {
@@ -418,9 +476,16 @@ impl Tab {
             if let Some((at, tries)) = start_video
                 && at <= Instant::now()
             {
-                self.script(PLAY)?;
+                self.script(if tries == 0 { PLAY_AGAIN } else { PLAY })?;
                 start_video =
                     (tries < 5).then(|| (Instant::now() + Duration::from_secs(1), tries + 1));
+            }
+            if status_at <= Instant::now() {
+                status_at = Instant::now() + STATUS_EVERY;
+                status_call = self.call(
+                    "Runtime.evaluate",
+                    json!({"expression": status, "returnByValue": true}),
+                )?;
             }
             let text = match self.ws.read() {
                 Ok(Message::Text(t)) => t,
@@ -447,6 +512,14 @@ impl Tab {
                         .map(|e| format!("Die Seite lässt sich nicht öffnen ({e})."));
                 }
                 ctx.request_repaint();
+            } else if v["id"] == status_call {
+                let media = parse_status(&v["result"]["result"]["value"]);
+                if let Ok(mut s) = shared.lock()
+                    && s.media != media
+                {
+                    s.media = media;
+                    ctx.request_repaint();
+                }
             } else if v["id"] == history && history != 0 {
                 let r = &v["result"];
                 let target = r["currentIndex"].as_i64().unwrap_or(0) + history_step;
@@ -542,10 +615,7 @@ impl Tab {
             Input::Reload => {
                 self.call("Page.reload", json!({}))?;
             }
-            Input::PlayPause => {
-                self.script(TOGGLE)?;
-            }
-            Input::Back | Input::Forward | Input::Go(_) | Input::Live(_) => {}
+            Input::Back | Input::Forward | Input::Go(_) | Input::Live(_) | Input::Media(_) => {}
         }
         Ok(())
     }

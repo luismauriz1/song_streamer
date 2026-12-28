@@ -21,22 +21,45 @@
   f.allow = 'autoplay; encrypted-media; fullscreen';
   f.src = `${player}/embed/${encodeURIComponent(q.get('v'))}?${p}`;
   document.body.append(f);
-  let state = -1;
+  let state = -1, stopped = false, position = 0, duration = 0;
   const send = m => f.contentWindow.postMessage(JSON.stringify(m), player);
-  const command = func => send({ event: 'command', func, args: [] });
+  const command = (func, ...args) => send({ event: 'command', func, args });
   f.onload = () => send({ event: 'listening', id: 1 });
   addEventListener('message', e => {
     if (e.origin !== player) return;
     let m;
     try { m = JSON.parse(e.data); } catch { return; }
+    if (typeof m.info?.currentTime === 'number') position = m.info.currentTime;
+    if (typeof m.info?.duration === 'number') duration = m.info.duration;
     const s = m.event === 'onStateChange' ? m.info : m.info?.playerState;
     if (typeof s !== 'number') return;
     state = s;
-    // At the end YouTube suggests other videos: show black instead.
-    document.body.classList.toggle('ended', s === 0);
+    // Jumping back to the start can set the video going again.
+    if (stopped && s === 1) command('pauseVideo');
+    cover();
   });
+  // Stopped and at the end YouTube suggests other videos: show black instead.
+  const cover = () => document.body.classList.toggle('ended', stopped || state === 0);
   window.ssPlaying = () => state === 1 || state === 3;
-  window.ssPlay = () => { if (!ssPlaying() && state !== 0) command('playVideo'); };
+  // Without `again` a video that has ended stays black.
+  window.ssPlay = again => {
+    if (state === 0 && !again) return;
+    if (ssPlaying() && !stopped) return;
+    if (state === 0) command('seekTo', 0, true);
+    stopped = false;
+    cover();
+    command('playVideo');
+  };
   window.ssPause = () => command('pauseVideo');
-  window.ssToggle = () => command(ssPlaying() ? 'pauseVideo' : 'playVideo');
+  window.ssStop = () => {
+    stopped = true;
+    position = 0;
+    cover();
+    command('seekTo', 0, true);
+    command('pauseVideo');
+  };
+  window.ssSeek = t => { command('seekTo', t, true); position = t; };
+  window.ssStatus = () => ({
+    playing: ssPlaying() && !stopped, position: stopped ? 0 : position, duration,
+  });
 </script>

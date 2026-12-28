@@ -7,6 +7,7 @@ use songstreamer_core::slides::SlideKind;
 use songstreamer_core::usage;
 
 use crate::app::SongStreamerApp;
+use crate::playback::Control;
 use crate::remote::Command;
 
 impl SongStreamerApp {
@@ -63,6 +64,10 @@ impl SongStreamerApp {
                 p.overlay = None;
             }
             Command::PlayPause => self.play_pause(),
+            Command::Play => self.control_playback(Control::Play),
+            Command::Pause => self.control_playback(Control::Pause),
+            Command::Stop => self.control_playback(Control::Stop),
+            Command::Seek(t) => self.control_playback(Control::Seek(t)),
             Command::MusicStop => self.media.stop_music(),
             Command::Clock => {
                 p.clock_overlay = !p.clock_overlay;

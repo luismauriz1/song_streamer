@@ -16,6 +16,8 @@ use std::time::{Duration, Instant};
 
 use egui::{ColorImage, Context, TextureHandle, TextureOptions};
 
+use crate::playback::Control;
+
 const SAMPLE_RATE: u32 = 48_000;
 const FPS: f64 = 30.0;
 /// Length of the fade when music is stopped.
@@ -243,6 +245,8 @@ struct VideoOptions {
     muted: bool,
     start: f64,
     max_height: u32,
+    /// Show the first picture and wait.
+    paused: bool,
 }
 
 impl VideoPlayer {
@@ -256,7 +260,7 @@ impl VideoPlayer {
     ) -> VideoPlayer {
         let shared = Arc::new(Shared {
             stop: AtomicBool::new(false),
-            paused: AtomicBool::new(false),
+            paused: AtomicBool::new(o.paused),
             ended: AtomicBool::new(false),
             frame: Mutex::new(None),
             clock: Mutex::new(Clock {
@@ -293,6 +297,9 @@ impl VideoPlayer {
                 let (tx, rx) = sync_channel::<Vec<i16>>(48);
                 std::thread::spawn(move || read_pcm(out, &tx));
                 shared.sound_active.store(true, SeqCst);
+                if o.paused {
+                    player.pause();
+                }
                 player.append(PcmSource {
                     rx,
                     chunk: Vec::new().into_iter(),
@@ -461,11 +468,11 @@ impl Music {
     pub fn is_paused(&self) -> bool {
         self.player.is_paused()
     }
-    pub fn toggle(&self) {
-        if self.player.is_paused() {
-            self.player.play();
-        } else {
+    pub fn set_paused(&self, paused: bool) {
+        if paused {
             self.player.pause();
+        } else {
+            self.player.play();
         }
     }
     pub fn position(&self) -> Duration {
@@ -542,7 +549,7 @@ impl Media {
         self.engine.error.as_deref()
     }
 
-    fn start_live(&mut self, ctx: &Context, want: LiveVideo, start: f64) {
+    fn start_live(&mut self, ctx: &Context, want: LiveVideo, start: f64, paused: bool) {
         self.live = None;
         let Some(ff) = self.ffmpeg.clone() else {
             self.error = Some(FFMPEG_HINT.into());
@@ -560,6 +567,7 @@ impl Media {
                 muted: want.muted,
                 start,
                 max_height: 1080,
+                paused,
             },
             &mut self.engine,
         );
@@ -578,7 +586,7 @@ impl Media {
         let mut ended = false;
         if self.live.as_ref().map(|(w, _)| w) != live.as_ref() {
             match live {
-                Some(w) => self.start_live(ctx, w, 0.0),
+                Some(w) => self.start_live(ctx, w, 0.0, false),
                 None => self.live = None,
             }
         }
@@ -589,7 +597,7 @@ impl Media {
                 self.error = Some(e);
             } else if want.looped {
                 let w = want.clone();
-                self.start_live(ctx, w, 0.0);
+                self.start_live(ctx, w, 0.0, false);
             } else {
                 ended = true;
             }
@@ -605,6 +613,7 @@ impl Media {
                         muted: true,
                         start: 0.0,
                         max_height: 1080,
+                        paused: false,
                     };
                     let p =
                         VideoPlayer::new(ctx, &ff, path, MediaInfo::default(), o, &mut self.engine);
@@ -672,19 +681,17 @@ impl Media {
         ended
     }
 
-    pub fn toggle_live(&mut self) {
-        if let Some((_, p)) = &self.live {
-            p.set_paused(!p.is_paused());
-        } else if let Some(m) = &self.music {
-            m.toggle();
-        }
-    }
-
-    /// Jump to a position of the live video.
-    pub fn seek_live(&mut self, ctx: &Context, secs: f64) {
-        if let Some((want, _)) = &self.live {
-            let w = want.clone();
-            self.start_live(ctx, w, secs.max(0.0));
+    pub fn control_video(&mut self, ctx: &Context, control: Control) {
+        let Some((want, p)) = &self.live else { return };
+        let (want, paused) = (want.clone(), p.is_paused());
+        match control {
+            // After the end: from the beginning.
+            Control::Play if p.ended() => self.start_live(ctx, want, 0.0, false),
+            Control::Play if paused => p.set_paused(false),
+            Control::Pause if !paused && !p.ended() => p.set_paused(true),
+            Control::Play | Control::Pause => {}
+            Control::Stop => self.start_live(ctx, want, 0.0, true),
+            Control::Seek(t) => self.start_live(ctx, want, f64::from(t), paused),
         }
     }
 
@@ -842,6 +849,7 @@ mod tests {
             muted: true,
             start: 0.0,
             max_height: 90,
+            paused: false,
         };
         let ctx = Context::default();
         let p = VideoPlayer::new(&ctx, &ff, &file, info, o, &mut SoundEngine::default());
@@ -852,6 +860,30 @@ mod tests {
         assert!(p.ended() && t.elapsed().as_secs_f64() >= 0.95);
         let img = p.shared.frame.lock().unwrap().take().unwrap();
         assert_eq!(img.resolution(), [160, 90]);
+
+        // Stopped: the first picture is there, but the video waits until it is played.
+        let mut m = Media::default();
+        let want = LiveVideo {
+            key: (0, 0),
+            path: file.clone(),
+            looped: false,
+            muted: true,
+        };
+        m.start_live(&ctx, want, 0.0, false);
+        m.control_video(&ctx, Control::Stop);
+        std::thread::sleep(Duration::from_millis(1500));
+        let p = m.live().unwrap();
+        assert!(p.is_paused() && !p.ended() && p.position() == 0.0);
+        assert!(p.shared.frame.lock().unwrap().is_some());
+        m.control_video(&ctx, Control::Play);
+        let t = Instant::now();
+        while !m.live().unwrap().ended() && t.elapsed().as_secs() < 20 {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(m.live().unwrap().ended());
+        m.control_video(&ctx, Control::Play);
+        let p = m.live().unwrap();
+        assert!(!p.ended() && !p.is_paused());
         let _ = std::fs::remove_file(file);
     }
 }

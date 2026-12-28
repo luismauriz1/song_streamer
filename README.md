@@ -148,7 +148,7 @@ crates/app    egui-Oberfläche: Panels, Dialoge, Renderer, Beamerfenster
 assets/       Beispiellieder und Demo-Bibel (werden beim ersten Start kopiert)
 ```
 
-## Stand (Version 3.6.0)
+## Stand (Version 3.7.0)
 
 - **0.1:** Liederdatenbank mit Volltextsuche und Editor, Ablaufplan, `.col`-Import, Live-Steuerung,
   Beamerfenster, zweisprachige Lieder, Zefania-Bibeln, Einblendungen
@@ -166,6 +166,7 @@ assets/       Beispiellieder und Demo-Bibel (werden beim ersten Start kopiert)
 - **3.4:** Ausgaben als Webseite (Beamerbild, Stage-Monitor) für Fernseher, Tablets und OBS
 - **3.5:** Neue Menüs (auf dem Mac in der Systemleiste), Rückgängig, Drucken, Ablauf als Paket mit allen Dateien
 - **3.6:** Internetseiten und YouTube-Videos live auf dem Beamer, bedienbar aus dem Hauptfenster
+- **3.7:** Abspielen, Pause, Stopp und Zeitleiste für Videos, YouTube und Musik, auch in der Referentenansicht
 
 Noch offen: Planning Center, XPS, Liedimport aus PowerPoint, gemeinsame Liederdatenbank im Netzwerk,
 Suche in SongSelect direkt im Programm und automatische CCLI-Meldung (beides nur als CCLI-Partner).
@@ -219,7 +220,7 @@ Mac-App und stellt alle Dateien unter
 [Releases](https://github.com/luismauriz1/song_streamer/releases) bereit:
 
 ```sh
-git tag -a v3.6.0 -m "Was ist neu" && git push origin main v3.6.0
+git tag -a v3.7.0 -m "Was ist neu" && git push origin main v3.7.0
 ```
 
 Dafür braucht Jenkins einmalig:

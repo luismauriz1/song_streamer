@@ -148,6 +148,8 @@ impl SongStreamerApp {
             "Klicken und Scrollen im Bild bedient die Seite, auch während sie live ist."
         });
 
+        self.page_media_controls(ui, url);
+
         let space = ui.available_size();
         let (area, _) = ui.allocate_exact_size(vec2(space.x, space.y - 4.0), Sense::hover());
         let rect = fit_16_9(area);

@@ -3,10 +3,12 @@
 //!
 //! OSC addresses (optionally prefixed with `/songstreamer`):
 //! `/next`, `/prev`, `/next_item`, `/prev_item`, `/slide <n>`, `/item <n>`,
-//! `/black`, `/textoff`, `/logo`, `/normal`, `/clock`, `/chorus`.
+//! `/black`, `/textoff`, `/logo`, `/normal`, `/clock`, `/chorus`,
+//! `/playpause`, `/play`, `/pause`, `/stop`, `/musicstop`.
 //!
 //! MIDI: note 60 (C4) next slide, 59 previous slide, 62 next item, 57 previous
-//! item, 64 black, 65 text off, 67 logo, 69 normal, 71 clock, 72 chorus;
+//! item, 64 black, 65 text off, 67 logo, 69 normal, 71 clock, 72 chorus,
+//! 74 play/pause, 76 fade music out, 77 stop;
 //! program change 0–99 jumps to slide 1–100.
 
 use std::net::UdpSocket;
@@ -32,6 +34,12 @@ pub enum Command {
     Clock,
     /// Pause or resume the live video (or the music).
     PlayPause,
+    Play,
+    Pause,
+    /// Stop the live video (or the music) and go back to its start.
+    Stop,
+    /// Jump to a second of the live video (or the music).
+    Seek(u32),
     /// Fade the music out.
     MusicStop,
     Chorus,
@@ -57,6 +65,9 @@ pub fn osc_command(address: &str, arg: Option<f32>) -> Option<Command> {
         "/normal" | "/clear" => Command::Normal,
         "/clock" => Command::Clock,
         "/playpause" => Command::PlayPause,
+        "/play" => Command::Play,
+        "/pause" => Command::Pause,
+        "/stop" => Command::Stop,
         "/musicstop" => Command::MusicStop,
         "/chorus" | "/refrain" => Command::Chorus,
         _ => return None,
@@ -80,6 +91,7 @@ pub fn midi_command(msg: &[u8]) -> Option<Command> {
             71 => Command::Clock,
             74 => Command::PlayPause,
             76 => Command::MusicStop,
+            77 => Command::Stop,
             72 => Command::Chorus,
             _ => return None,
         }),

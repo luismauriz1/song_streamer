@@ -186,6 +186,10 @@ impl SongStreamerApp {
             DisplayMode::BackgroundOnly => "textoff",
             DisplayMode::Logo => "logo",
         };
+        let playback = self.live_playback().map(|p| {
+            json!({ "title": p.title, "playing": p.playing, "position": p.position,
+                "duration": p.duration })
+        });
         let state = json!({
             "time": self.clock.time,
             "date": self.clock.date,
@@ -199,6 +203,7 @@ impl SongStreamerApp {
             "countdown": self.stage.remaining_secs(),
             "control": self.settings.web_allow_control,
             "live": live,
+            "playback": playback,
             "current": current,
             "next": next,
             "items": items,
