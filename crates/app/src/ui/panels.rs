@@ -15,6 +15,7 @@ use songstreamer_core::documents::{DOCUMENT_EXTENSIONS, is_document_path};
 
 const MANUAL_URL: &str = "https://github.com/luismauriz1/song_streamer/blob/main/docs/ANLEITUNG.md";
 const LIVE_RED: Color32 = Color32::from_rgb(220, 50, 50);
+const UPDATE_GREEN: Color32 = Color32::from_rgb(110, 200, 130);
 
 enum ScheduleAction {
     Select(usize),
@@ -137,6 +138,18 @@ impl SongStreamerApp {
                         });
                     }
                 });
+                let about = if self.about.update_available() {
+                    RichText::new("Über (Update verfügbar)").color(UPDATE_GREEN)
+                } else {
+                    RichText::new("Über")
+                };
+                if ui
+                    .button(about)
+                    .on_hover_text("Version, Projektseite und Updates")
+                    .clicked()
+                {
+                    self.about.open = true;
+                }
             });
             ui.add_space(2.0);
             ui.horizontal(|ui| {

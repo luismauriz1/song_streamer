@@ -20,6 +20,7 @@ pub mod slides;
 pub mod sng;
 pub mod song;
 pub mod songselect;
+pub mod update;
 pub mod usage;
 
 use std::path::PathBuf;

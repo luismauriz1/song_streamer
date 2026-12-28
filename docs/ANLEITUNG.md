@@ -23,6 +23,7 @@ Wer zum ersten Mal dabei ist, liest Kapitel 1 bis 3. Der Rest ist zum Nachschlag
 16. [Liedbericht](#16-liedbericht)
 17. [Tastenkürzel](#17-tastenkürzel)
 18. [Wenn etwas nicht klappt](#18-wenn-etwas-nicht-klappt)
+19. [Version und Updates](#19-version-und-updates)
 
 ---
 
@@ -373,6 +374,19 @@ ein Quartal als Tabelle für die Meldung an CCLI und VG Musikedition. Gemeldet w
 
 **Vom USB-Stick:** Liegt neben dem Programm ein Ordner `SongStreamer-Daten`, benutzt SongStreamer diesen
 für alle Daten und Einstellungen.
+
+## 19. Version und Updates
+
+**Über** in der Menüleiste zeigt die installierte Version und den Link zum Projekt auf GitHub.
+
+- Beim Start fragt SongStreamer bei GitHub nach der neuesten Version. Gibt es eine, steht in der Menüleiste
+  „Über (Update verfügbar)“. Das Programm unterbricht dich dafür nicht und lädt nichts von selbst herunter.
+- **Nach Updates suchen** prüft sofort.
+- **Herunterladen** holt die passende Datei für deinen Computer im Browser. Danach SongStreamer beenden, die
+  Datei entpacken und das alte Programm ersetzen. Lieder, Abläufe und Einstellungen bleiben erhalten.
+- Die Suche beim Start lässt sich im selben Fenster abschalten.
+
+Am besten aktualisierst du unter der Woche und nicht kurz vor dem Gottesdienst.
 
 Einen Fehler gefunden oder eine Idee? Schreib sie als
 [Issue auf GitHub](https://github.com/luismauriz1/song_streamer/issues).

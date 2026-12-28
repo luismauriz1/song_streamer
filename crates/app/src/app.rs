@@ -57,6 +57,7 @@ pub struct SongStreamerApp {
     pub message_values: Vec<(String, String)>,
     pub message_ticker: bool,
     pub churchtools: crate::churchtools::ChurchToolsDialog,
+    pub about: crate::about::About,
     pub countdown_dialog: Option<crate::ui::dialogs::CountdownDialog>,
     /// Item shown in the slide grid.
     pub selected: Option<usize>,
@@ -137,6 +138,7 @@ impl SongStreamerApp {
             message_values: Vec::new(),
             message_ticker: false,
             churchtools: Default::default(),
+            about: Default::default(),
             countdown_dialog: None,
             library: Library::scan(&settings.songs_dir()),
             bible_list: scan_bibles(&settings.bibles_dir()),
@@ -197,6 +199,9 @@ impl SongStreamerApp {
         app.rebuild_slides();
         if app.devshot.is_some() {
             app.build_demo();
+        }
+        if app.about.open || (app.devshot.is_none() && app.settings.update_check) {
+            app.check_for_updates(&cc.egui_ctx);
         }
         app
     }
@@ -355,6 +360,7 @@ impl SongStreamerApp {
                 }
             }
             Ok("churchtools") => self.churchtools.open = true,
+            Ok("about") => self.about.open = true,
             _ => {}
         }
         if std::env::var_os("SONGSTREAMER_DEMO_STAGE").is_some() {
@@ -1216,6 +1222,7 @@ impl eframe::App for SongStreamerApp {
         self.slides_panel(ui);
         self.dialogs(&ctx);
         self.churchtools_window(&ctx);
+        self.about_window(&ctx);
         self.autosave(&ctx);
         self.report_window(&ctx);
 

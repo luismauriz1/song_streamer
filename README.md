@@ -148,7 +148,7 @@ crates/app    egui-Oberfläche: Panels, Dialoge, Renderer, Beamerfenster
 assets/       Beispiellieder und Demo-Bibel (werden beim ersten Start kopiert)
 ```
 
-## Stand (Version 3.2.0)
+## Stand (Version 3.3.0)
 
 - **0.1:** Liederdatenbank mit Volltextsuche und Editor, Ablaufplan, `.col`-Import, Live-Steuerung,
   Beamerfenster, zweisprachige Lieder, Zefania-Bibeln, Einblendungen
@@ -162,6 +162,7 @@ assets/       Beispiellieder und Demo-Bibel (werden beim ersten Start kopiert)
   Hintergrundwechsel live, Bedienungsanleitung
 - **3.1:** Menü „Einfügen“, automatisches Sichern des Ablaufs, Downloads als GitHub-Release
 - **3.2:** Uhr als Element im Folien-Designer
+- **3.3:** Fenster „Über“ mit Version, Projektseite und Update-Suche
 
 Noch offen: Planning Center, XPS, Liedimport aus PowerPoint, gemeinsame Liederdatenbank im Netzwerk,
 Suche in SongSelect direkt im Programm und automatische CCLI-Meldung (beides nur als CCLI-Partner).
@@ -181,7 +182,7 @@ Demo-Psalm mit zweiter Übersetzung. `SONGSTREAMER_DOWNLOAD_DIR=<ordner>` ersetz
 den der SongSelect-Import beobachtet.
 
 `SONGSTREAMER_DEMO_PLAN=<datei.ssplan>` zeigt einen eigenen Ablauf, `SONGSTREAMER_DEMO_BACKGROUND=<datei>`
-setzt den Hintergrund, `SONGSTREAMER_DEMO_OPEN=designer|settings|outputs|bible|song|churchtools` öffnet ein
+setzt den Hintergrund, `SONGSTREAMER_DEMO_OPEN=designer|settings|outputs|bible|song|churchtools|about` öffnet ein
 Fenster (Bilder der Anleitung), `SONGSTREAMER_DEMO_TICKER=1` zeigt die Demo-Einblendung als Lauftext.
 
 ## CI/CD (Jenkins → Artifactory)
@@ -215,7 +216,7 @@ Mac-App und stellt alle Dateien unter
 [Releases](https://github.com/luismauriz1/song_streamer/releases) bereit:
 
 ```sh
-git tag -a v3.2.0 -m "Was ist neu" && git push origin main v3.2.0
+git tag -a v3.3.0 -m "Was ist neu" && git push origin main v3.3.0
 ```
 
 Dafür braucht Jenkins einmalig:

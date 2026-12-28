@@ -268,6 +268,8 @@ pub struct Settings {
     pub songselect_watch: bool,
     /// Put automatically imported SongSelect songs into the schedule.
     pub songselect_add_to_schedule: bool,
+    /// Ask GitHub for a newer version at every start.
+    pub update_check: bool,
 }
 
 impl Default for Settings {
@@ -306,6 +308,7 @@ impl Default for Settings {
             web_allow_control: true,
             songselect_watch: true,
             songselect_add_to_schedule: false,
+            update_check: true,
         }
     }
 }
