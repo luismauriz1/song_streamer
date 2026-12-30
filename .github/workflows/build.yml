@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Tests und Builds für Linux, Windows (Cross-Compiling mit MinGW) und macOS.
-# Ein Tag v<Version aus Cargo.toml> stellt die drei Dateien zusätzlich als GitHub-Release bereit.
+# Nach dem Merge auf main entsteht daraus ein GitHub-Release, wenn die Version in Cargo.toml neu ist.
+# Die Job-Namen "Tests, Linux und Windows" und "macOS" sind Pflichtprüfungen in der Regel für main:
+# beim Umbenennen dort mit ändern.
 name: Build
 
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -32,14 +33,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Version lesen und Tag prüfen
+      - name: Version lesen
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           echo "APP_VERSION=$version" >> "$GITHUB_ENV"
-          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME passt nicht zur Version $version in Cargo.toml"
-            exit 1
-          fi
       - name: Pakete installieren
         run: |
           sudo apt-get update
@@ -107,12 +104,13 @@ jobs:
 
   release:
     name: GitHub-Release
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [linux-windows, macos]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: write
+      pull-requests: read # release notes come from the pull request
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -123,6 +121,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # The checkout only knows the commit; the release notes are in the annotated tag.
-          git fetch -q --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
-          sh packaging/github_release.sh "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" dist/*
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          sh packaging/github_release.sh "$GITHUB_REPOSITORY" "v$version" "$GITHUB_SHA" dist/*

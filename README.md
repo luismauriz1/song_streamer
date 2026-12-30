@@ -196,18 +196,18 @@ Requests und auf Knopfdruck (*Actions → Build → Run workflow*): Tests, Linux
 Windows-Version (`.zip` mit `SongStreamer.exe`, per Cross-Compiling mit MinGW) und Mac-App. Die
 fertigen Dateien hängen 30 Tage lang als *Artifacts* am jeweiligen Lauf.
 
-### Releases auf GitHub
+### Änderungen und Releases
 
-Ein Tag `v<Version aus Cargo.toml>` stellt alle drei Dateien dauerhaft unter
-[Releases](https://github.com/luismauriz1/song_streamer/releases) bereit. Der Text des Tags wird zur
-Beschreibung:
+Direkt auf `main` pushen ist gesperrt. Jede Änderung geht über einen Pull Request:
 
-```sh
-git tag -a v3.7.1 -m "Was ist neu" && git push origin main v3.7.1
-```
+1. Branch anlegen, `version` in `Cargo.toml` erhöhen (danach `cargo update --workspace`), pushen.
+2. Pull Request öffnen. Seine Beschreibung wird der Text des Releases.
+3. Sind Tests und alle Builds grün, kann der Besitzer des Repositorys mergen.
+4. Nach dem Merge entstehen das Tag `v<Version>` und das
+   [Release](https://github.com/luismauriz1/song_streamer/releases) mit allen drei Dateien von selbst.
 
-Schlägt etwas fehl, lässt sich der Lauf mit *Re-run failed jobs* wiederholen; ein vorhandenes
-Release bekommt dann nur die fehlenden Dateien. Zusätzliche Zugangsdaten sind nicht nötig.
+Bleibt die Version gleich (z. B. nur Doku geändert), wird gebaut, aber kein Release angelegt.
+Schlägt nach dem Merge etwas fehl, lässt sich der Lauf mit *Re-run failed jobs* wiederholen.
 
 ## Lizenz
 

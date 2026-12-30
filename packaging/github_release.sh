@@ -1,16 +1,34 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Creates the GitHub release for a version tag and uploads the files.
-# Usage: github_release.sh <owner/repo> <tag> <file>...     (needs gh, token in GH_TOKEN)
-# Can be run again: an existing release only gets the files it does not have yet.
+# Creates tag and GitHub release for a new version and uploads the files.
+# Usage: github_release.sh <owner/repo> <tag> <commit> <file>...   (needs gh, token in GH_TOKEN)
+# The notes are the description of the merged pull request. A version that was already released
+# from another commit is left alone; for the same commit only missing files are added.
 set -eu
-repo=$1 tag=$2
-shift 2
-if ! gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
-    notes=$(mktemp)
-    trap 'rm -f "$notes"' EXIT
-    git tag -l --format='%(contents)' "$tag" > "$notes"
-    cat >> "$notes" <<NOTES
+repo=$1 tag=$2 commit=$3
+shift 3
+tags=$(gh api "repos/$repo/git/matching-refs/tags/$tag" --jq '.[].ref')
+if printf '%s\n' "$tags" | grep -qxF "refs/tags/$tag"; then
+    # Resolves annotated tags to their commit, too.
+    if [ "$(gh api "repos/$repo/commits/$tag" --jq .sha)" != "$commit" ]; then
+        echo "::notice::$tag gibt es schon, kein neues Release (Version in Cargo.toml erhöhen)."
+        exit 0
+    fi
+    present=$(gh release view "$tag" --repo "$repo" --json assets --jq '.assets[].name')
+    for f in "$@"; do
+        if printf '%s\n' "$present" | grep -qxF "$(basename "$f")"; then
+            echo "schon da: $(basename "$f")"
+        else
+            gh release upload "$tag" "$f" --repo "$repo"
+        fi
+    done
+    exit 0
+fi
+notes=$(mktemp)
+trap 'rm -f "$notes"' EXIT
+gh api "repos/$repo/commits/$commit/pulls" \
+    --jq 'map(select(.merged_at != null))[0].body // ""' | tr -d '\r' | sed '/^🤖 /d' > "$notes"
+cat >> "$notes" <<NOTES
 
 **Welche Datei?**
 - Windows: \`…-windows-x86_64.zip\` entpacken und \`SongStreamer.exe\` starten
@@ -19,16 +37,6 @@ if ! gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
 
 Für Videos wird zusätzlich FFmpeg gebraucht, siehe [Anleitung](https://github.com/$repo/blob/$tag/docs/ANLEITUNG.md).
 NOTES
-    # With files given, gh publishes the release only after all of them are uploaded.
-    gh release create "$tag" "$@" --repo "$repo" --verify-tag \
-        --title "SongStreamer ${tag#v}" --notes-file "$notes"
-    exit 0
-fi
-present=$(gh release view "$tag" --repo "$repo" --json assets --jq '.assets[].name')
-for f in "$@"; do
-    if printf '%s\n' "$present" | grep -qxF "$(basename "$f")"; then
-        echo "schon da: $(basename "$f")"
-    else
-        gh release upload "$tag" "$f" --repo "$repo"
-    fi
-done
+# With files given, gh publishes the release only after all of them are uploaded.
+gh release create "$tag" "$@" --repo "$repo" --target "$commit" \
+    --title "SongStreamer ${tag#v}" --notes-file "$notes"
