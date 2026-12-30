@@ -148,7 +148,7 @@ crates/app    egui-Oberfläche: Panels, Dialoge, Renderer, Beamerfenster
 assets/       Beispiellieder und Demo-Bibel (werden beim ersten Start kopiert)
 ```
 
-## Stand (Version 3.7.0)
+## Stand (Version 3.7.1)
 
 - **0.1:** Liederdatenbank mit Volltextsuche und Editor, Ablaufplan, `.col`-Import, Live-Steuerung,
   Beamerfenster, zweisprachige Lieder, Zefania-Bibeln, Einblendungen
@@ -189,58 +189,25 @@ den der SongSelect-Import beobachtet.
 setzt den Hintergrund, `SONGSTREAMER_DEMO_OPEN=designer|settings|outputs|bible|song|churchtools|about` öffnet ein
 Fenster (Bilder der Anleitung), `SONGSTREAMER_DEMO_TICKER=1` zeigt die Demo-Einblendung als Lauftext.
 
-## CI/CD (Jenkins → Artifactory)
+## CI/CD (GitHub Actions)
 
-Das [Jenkinsfile](Jenkinsfile) baut bei jedem Push auf einem Ubuntu-24.04-Agent:
-Tests, Linux-Version (`.tar.gz`) und Windows-Version (`.zip` mit `SongStreamer.exe`,
-per Cross-Compiling mit MinGW). Builds von `main` werden nach Artifactory hochgeladen:
-`songstreamer/<Version>/<Build-Nr>/`. Die Mac-App lässt sich nur auf einem Mac bauen
-(`packaging/macos/build_app.sh`).
+Der Workflow [build.yml](.github/workflows/build.yml) läuft bei jedem Push auf `main`, bei Pull
+Requests und auf Knopfdruck (*Actions → Build → Run workflow*): Tests, Linux-Version (`.tar.gz`),
+Windows-Version (`.zip` mit `SongStreamer.exe`, per Cross-Compiling mit MinGW) und Mac-App. Die
+fertigen Dateien hängen 30 Tage lang als *Artifacts* am jeweiligen Lauf.
 
-Läuft Jenkins im Docker-Container, gehören die Build-Werkzeuge ins Jenkins-Image:
+### Änderungen und Releases
 
-```dockerfile
-FROM jenkins/jenkins:lts-jdk21
-USER root
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        build-essential pkg-config curl zip nasm mingw-w64 \
-        clang libclang-dev libfontconfig1-dev libasound2-dev libxcb1-dev libxcb-randr0-dev \
-    && rm -rf /var/lib/apt/lists/*
-USER jenkins
-```
+Direkt auf `main` pushen ist gesperrt. Jede Änderung geht über einen Pull Request:
 
-Rust installiert die Pipeline beim ersten Lauf selbst (nach `$HOME/.cargo`, im Container also ins Jenkins-Volume). In Jenkins werden ein
-Credential `artifactory` (Benutzername + Zugangs-Token) und ein Multibranch-Pipeline-Job
-auf dieses Repository gebraucht; GitHub meldet Pushes per Webhook an `/github-webhook/`.
+1. Branch anlegen, `version` in `Cargo.toml` erhöhen (danach `cargo update --workspace`), pushen.
+2. Pull Request öffnen. Seine Beschreibung wird der Text des Releases.
+3. Sind Tests und alle Builds grün, kann der Besitzer des Repositorys mergen.
+4. Nach dem Merge entstehen das Tag `v<Version>` und das
+   [Release](https://github.com/luismauriz1/song_streamer/releases) mit allen drei Dateien von selbst.
 
-### Releases auf GitHub
-
-Trägt ein Commit auf `main` das Tag `v<Version aus Cargo.toml>`, baut die Pipeline zusätzlich die
-Mac-App und stellt alle Dateien unter
-[Releases](https://github.com/luismauriz1/song_streamer/releases) bereit:
-
-```sh
-git tag -a v3.7.0 -m "Was ist neu" && git push origin main v3.7.0
-```
-
-Dafür braucht Jenkins einmalig:
-
-1. **Credential** `github-release`, Typ „Secret text“: ein Fine-grained Token von GitHub, nur für dieses
-   Repository, mit dem Recht *Contents: Read and write*.
-2. **Mac-Agent** (optional, sonst fehlt nur die Mac-App): unter *Jenkins verwalten → Nodes* einen
-   Node `mac-mini` anlegen: *Permanent Agent*, Label `macos`, Nutzung *Only build jobs with label
-   expressions matching this node*, Startmethode *Launch agent by connecting it to the controller* mit
-   *WebSocket*, Remote-Verzeichnis `~/.jenkins-agent` als voller Pfad. Danach auf dem Mac:
-
-   ```sh
-   brew install openjdk@21
-   packaging/jenkins/mac_agent.sh            # fragt nach dem Secret des Nodes
-   packaging/jenkins/mac_agent.sh --remove   # entfernt den Dienst wieder
-   ```
-
-Der Agent führt Code aus dem Repository auf dem Mac aus. Deshalb im Multibranch-Job keine
-Pull Requests aus Forks bauen lassen. Fehlt beim Lauf etwas, wird der Build „instabil“; derselbe
-Commit kann erneut gebaut werden, dann ergänzt die Pipeline die fehlenden Dateien.
+Bleibt die Version gleich (z. B. nur Doku geändert), wird gebaut, aber kein Release angelegt.
+Schlägt nach dem Merge etwas fehl, lässt sich der Lauf mit *Re-run failed jobs* wiederholen.
 
 ## Lizenz
 

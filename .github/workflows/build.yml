@@ -1,0 +1,125 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Tests und Builds für Linux, Windows (Cross-Compiling mit MinGW) und macOS.
+# Nach dem Merge auf main entsteht daraus ein GitHub-Release, wenn die Version in Cargo.toml neu ist.
+# Die Job-Namen "Tests, Linux und Windows" und "macOS" sind Pflichtprüfungen in der Regel für main:
+# beim Umbenennen dort mit ändern.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # Never abort a release half way.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux-windows:
+    name: Tests, Linux und Windows
+    # Pinned: the Linux file needs the glibc of the system it was built on, or newer.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Version lesen
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Pakete installieren
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config zip nasm mingw-w64 clang libclang-dev \
+            libfontconfig1-dev libasound2-dev libxcb1-dev libxcb-randr0-dev
+      - name: Rust einrichten
+        run: |
+          rustup toolchain install stable --profile minimal --target x86_64-pc-windows-gnu
+          rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Tests
+        run: cargo test --workspace --locked
+      - name: Linux bauen
+        run: |
+          cargo build --release --locked -p songstreamer
+          name="SongStreamer-$APP_VERSION-linux-x86_64"
+          mkdir -p "stage/$name" dist
+          cp target/release/songstreamer README.md LICENSE "stage/$name/"
+          tar -C stage -czf "dist/$name.tar.gz" "$name"
+      - name: Windows bauen
+        run: |
+          cargo build --release --locked -p songstreamer --target x86_64-pc-windows-gnu
+          name="SongStreamer-$APP_VERSION-windows-x86_64"
+          mkdir -p "stage/$name"
+          cp target/x86_64-pc-windows-gnu/release/songstreamer.exe "stage/$name/SongStreamer.exe"
+          cp README.md LICENSE "stage/$name/"
+          (cd stage && zip -qr "../dist/$name.zip" "$name")
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-windows
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
+
+  macos:
+    name: macOS
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust einrichten
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Mac-App bauen
+        run: |
+          bash packaging/macos/build_app.sh
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          mkdir -p dist
+          cp target/macos/SongStreamer.zip "dist/SongStreamer-$version-macos-$(uname -m).zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: GitHub-Release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [linux-windows, macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: read # release notes come from the pull request
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Release anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          sh packaging/github_release.sh "$GITHUB_REPOSITORY" "v$version" "$GITHUB_SHA" dist/*
